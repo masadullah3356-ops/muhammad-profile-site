@@ -40,6 +40,8 @@
   --orb-1: rgba(124, 58, 237, 0.38);
   --orb-2: rgba(34, 211, 238, 0.25);
   --orb-3: rgba(236, 72, 153, 0.18);
+  --flow-grad: linear-gradient(110deg, #f3e8ff 0%, #8b5cf6 24%, #6366f1 48%, #22d3ee 72%, #f3e8ff 100%);
+  --flow-grad-subtle: linear-gradient(110deg, #ffffff 0%, #c4b5fd 28%, #22d3ee 54%, #a78bfa 78%, #ffffff 100%);
   --danger: #fb7185;
   --success: #34d399;
 }
@@ -64,6 +66,8 @@ body[data-mood="sunny"] {
   --orb-1: rgba(251, 191, 36, 0.42);
   --orb-2: rgba(192, 132, 252, 0.32);
   --orb-3: rgba(251, 146, 60, 0.26);
+  --flow-grad: linear-gradient(110deg, #fff9f0 0%, #fbbf24 25%, #c084fc 52%, #fb7185 76%, #fff9f0 100%);
+  --flow-grad-subtle: linear-gradient(110deg, #fff9f0 0%, #fde68a 30%, #c084fc 58%, #fbbf24 80%, #fff9f0 100%);
 }
 
 body[data-mood="rain"] {
@@ -85,6 +89,8 @@ body[data-mood="rain"] {
   --orb-1: rgba(56, 189, 248, 0.24);
   --orb-2: rgba(139, 92, 246, 0.26);
   --orb-3: rgba(59, 130, 246, 0.2);
+  --flow-grad: linear-gradient(110deg, #edf4ff 0%, #38bdf8 25%, #818cf8 52%, #60a5fa 76%, #edf4ff 100%);
+  --flow-grad-subtle: linear-gradient(110deg, #edf4ff 0%, #7dd3fc 30%, #a78bfa 58%, #60a5fa 80%, #edf4ff 100%);
 }
 
 body[data-mood="cloudy"] {
@@ -106,12 +112,16 @@ body[data-mood="cloudy"] {
   --orb-1: rgba(167, 139, 250, 0.22);
   --orb-2: rgba(148, 163, 184, 0.24);
   --orb-3: rgba(192, 132, 252, 0.16);
+  --flow-grad: linear-gradient(110deg, #f1efff 0%, #b4a5ff 26%, #93c5fd 52%, #d8b4fe 76%, #f1efff 100%);
+  --flow-grad-subtle: linear-gradient(110deg, #f1efff 0%, #c4b5fd 30%, #bfdbfe 58%, #d8b4fe 80%, #f1efff 100%);
 }
 
 body[data-mood="night"] {
   --bg-1: #070517;
   --bg-2: #120c2e;
   --bg-3: #1c1042;
+  --flow-grad: linear-gradient(110deg, #f3e8ff 0%, #8b5cf6 24%, #6366f1 48%, #22d3ee 72%, #f3e8ff 100%);
+  --flow-grad-subtle: linear-gradient(110deg, #ffffff 0%, #c4b5fd 28%, #22d3ee 54%, #a78bfa 78%, #ffffff 100%);
 }
 
 /* ==================== RESET & BASE ==================== */
@@ -300,6 +310,13 @@ code {
 .brand-text strong {
   font-family: var(--font-display);
   font-size: 0.98rem;
+  font-weight: 700;
+  background-image: var(--flow-grad-subtle);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: textFlowSweep 9s linear infinite;
 }
 
 .brand-text small {
@@ -678,6 +695,16 @@ code {
 .k-word {
   display: inline-flex;
   gap: 2px;
+  will-change: transform;
+  animation: kineticDrift 6s ease-in-out infinite alternate;
+}
+
+.k-word:nth-child(2) {
+  animation-delay: -1.8s;
+}
+
+.k-word:nth-child(3) {
+  animation-delay: -3.4s;
 }
 
 .k-char {
@@ -687,13 +714,25 @@ code {
   font-weight: 800;
   line-height: 1;
   text-transform: uppercase;
-  background: linear-gradient(135deg, #f3e8ff 0%, #8b5cf6 46%, #22d3ee 100%);
+  background-image: var(--flow-grad);
+  background-size: 250% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 6px 20px rgba(139, 92, 246, 0.25));
-  will-change: transform, opacity;
+  will-change: transform, opacity, background-position;
   transform-style: preserve-3d;
+  animation: textFlowSweep 6.5s linear infinite;
+}
+
+@keyframes textFlowSweep {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 166.667% 50%; }
+}
+
+@keyframes kineticDrift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, -4px, 0); }
 }
 
 .kinetic-sub {
@@ -748,10 +787,12 @@ p {
 }
 
 .gradient-text {
-  background: linear-gradient(120deg, var(--accent), var(--accent-2), var(--accent-3));
+  background-image: var(--flow-grad-subtle);
+  background-size: 250% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: textFlowSweep 9s linear infinite;
 }
 
 .eyebrow {
@@ -2656,5 +2697,13 @@ p {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .k-char,
+  .k-word,
+  .brand-text strong,
+  .gradient-text {
+    animation: none !important;
+    background-position: 0% 50% !important;
   }
 }
