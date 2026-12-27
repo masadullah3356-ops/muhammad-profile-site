@@ -133,13 +133,18 @@
     }
   }
 
-  /* ==================== NAVIGATION & SCROLL REVEAL ==================== */
+  /* ==================== NAVIGATION, SCROLL-SPY & SCROLL REVEAL ==================== */
   const navButtons = $$("[data-nav]");
   const headerLinks = $$(".main-nav .nav-link");
   const sections = $$(".tab-section");
+  const navSections = sections.filter((s) =>
+    headerLinks.some((link) => link.dataset.nav === s.dataset.section)
+  );
   const mainNav = $("#main-nav");
   const mobileMenuBtn = $("#mobile-menu-btn");
   let activeSection = "overview";
+  let isProgrammaticScroll = false;
+  let scrollSpyLockTimer = null;
 
   const revealObserver = new IntersectionObserver(
     (entries) => {
@@ -150,28 +155,20 @@
         }
       });
     },
-    { threshold: 0.1 }
+    { threshold: 0.08 }
   );
 
-  function triggerReveals(container) {
+  function triggerReveals(container = document) {
     $$(".reveal", container).forEach((el, idx) => {
-      el.classList.remove("is-visible");
-      el.style.transitionDelay = `${Math.min(idx * 45, 220)}ms`;
-      requestAnimationFrame(() => revealObserver.observe(el));
+      el.style.transitionDelay = `${Math.min((idx % 6) * 45, 220)}ms`;
+      revealObserver.observe(el);
     });
   }
 
-  function switchSection(targetId) {
-    if (!sections.some((s) => s.dataset.section === targetId)) {
-      targetId = "overview";
-    }
+  function setActiveNavOnly(targetId, updateHash = false) {
+    if (!headerLinks.some((link) => link.dataset.nav === targetId)) return;
+    if (activeSection === targetId && !updateHash) return;
     activeSection = targetId;
-
-    sections.forEach((sec) => {
-      const isMatch = sec.dataset.section === targetId;
-      sec.classList.toggle("is-active", isMatch);
-      if (isMatch) triggerReveals(sec);
-    });
 
     headerLinks.forEach((link) => {
       const isActive = link.dataset.nav === targetId;
@@ -184,29 +181,44 @@
       liquidGlass.setActive(targetId);
     }
 
+    if (updateHash && history.replaceState) {
+      history.replaceState(null, "", `#${targetId}`);
+    }
+  }
+
+  function switchSection(targetId, options = { scroll: true }) {
+    const targetSec = sections.find((s) => s.dataset.section === targetId) || sections[0];
+    if (!targetSec) return;
+    const resolvedId = targetSec.dataset.section;
+
+    if (headerLinks.some((l) => l.dataset.nav === resolvedId)) {
+      setActiveNavOnly(resolvedId, true);
+    }
+
     if (mainNav.classList.contains("is-open")) {
       mainNav.classList.remove("is-open");
       mobileMenuBtn.setAttribute("aria-expanded", "false");
     }
 
-    if (history.replaceState) {
-      history.replaceState(null, "", `#${targetId}`);
-    }
+    if (options.scroll !== false) {
+      isProgrammaticScroll = true;
+      clearTimeout(scrollSpyLockTimer);
+      scrollSpyLockTimer = setTimeout(() => {
+        isProgrammaticScroll = false;
+      }, 750);
 
-    // Manage 3D game loop lifecycle for 60 fps battery friendliness
-    if (targetId === "game") {
-      gameController.onEnter();
-    } else {
-      gameController.onLeave();
+      if (resolvedId === "overview") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        targetSec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }
-
-    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   navButtons.forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.preventDefault();
-      switchSection(btn.dataset.nav);
+      switchSection(btn.dataset.nav, { scroll: true });
     });
   });
 
@@ -1915,8 +1927,8 @@
     }
 
     function handleResize() {
-      if (activeSection !== "game") return;
       const viewport = $("#game-viewport");
+      if (!viewport) return;
       const w = Math.max(viewport.clientWidth, 300);
       const h = Math.max(viewport.clientHeight, 260);
       if (mode === "3d" && renderer && camera) {
@@ -2184,8 +2196,10 @@
       ctx2d.restore();
     }
 
+    let isGameInView = false;
+
     function loop(ts) {
-      if (activeSection !== "game") {
+      if (!isGameInView && state !== "running") {
         rafId = null;
         return;
       }
@@ -2336,8 +2350,8 @@
     bindTouch("#touch-jump", jump);
 
     window.addEventListener("keydown", (e) => {
-      if (activeSection !== "game") return;
       if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+      if (state !== "running" && !(state === "paused" && ["p", "P"].includes(e.key))) return;
       if (["ArrowLeft", "a", "A"].includes(e.key)) {
         e.preventDefault();
         moveLane(-1);
@@ -2358,6 +2372,7 @@
 
     return {
       onEnter() {
+        isGameInView = true;
         ensureEngine().then(() => {
           handleResize();
           lastTs = performance.now();
@@ -2365,6 +2380,7 @@
         });
       },
       onLeave() {
+        isGameInView = false;
         if (state === "running") togglePause();
         if (rafId) {
           cancelAnimationFrame(rafId);
@@ -2373,6 +2389,111 @@
       },
     };
   })();
+
+  /* ==================== SCROLL-SPY & SCROLL-DRIVEN 60 FPS FX ==================== */
+  const techStage = $("#tech-stack-stage");
+  const techChips = $$(".tech-chip");
+  const kineticCard = $("#kinetic-banner-card");
+  const kineticChars = $$(".k-char");
+  let scrollFxRaf = null;
+
+  function updateScrollEffects() {
+    scrollFxRaf = null;
+    const vh = window.innerHeight || 800;
+
+    // 1. Scroll-spy: highlight the section nearest the upper reading band
+    if (!isProgrammaticScroll && navSections.length > 0) {
+      const probeY = Math.min(220, vh * 0.28);
+      let currentId = navSections[0].dataset.section;
+      for (const sec of navSections) {
+        const rect = sec.getBoundingClientRect();
+        if (rect.top <= probeY) {
+          currentId = sec.dataset.section;
+        }
+      }
+      if (window.scrollY < 40) currentId = "overview";
+      setActiveNavOnly(currentId, false);
+    }
+
+    // 2. Tech Stack Scatter animation tied to scroll progress
+    if (techStage && techChips.length > 0) {
+      if (prefersReducedMotion) {
+        techChips.forEach((chip) => {
+          chip.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
+        });
+      } else {
+        const r = techStage.getBoundingClientRect();
+        // 0 when centered, fans out as user scrolls past/around center
+        const centerOffset = (r.top + r.height / 2 - vh * 0.5) / (vh * 0.65);
+        const scatter = Math.min(1, Math.abs(centerOffset));
+        const maxSpreadX = Math.min(window.innerWidth * 0.055, 34);
+        const maxSpreadY = 22;
+
+        techChips.forEach((chip) => {
+          const sx = Number(chip.dataset.scatterX || 0);
+          const sy = Number(chip.dataset.scatterY || 0);
+          const sr = Number(chip.dataset.scatterR || 0);
+          const tx = sx * maxSpreadX * scatter;
+          const ty = sy * maxSpreadY * scatter;
+          const rot = sr * scatter;
+          chip.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+        });
+      }
+    }
+
+    // 3. Kinetic Letter-Distortion / Stretch Text Animation
+    if (kineticCard && kineticChars.length > 0) {
+      if (prefersReducedMotion) {
+        kineticChars.forEach((ch) => {
+          ch.style.transform = "translate3d(0, 0, 0)";
+          ch.style.opacity = "1";
+        });
+      } else {
+        const r = kineticCard.getBoundingClientRect();
+        // Progress 0 (below fold) -> 1 (settled comfortably in viewport)
+        const raw = (vh * 0.94 - r.top) / (vh * 0.52);
+        const p = Math.max(0, Math.min(1, raw));
+        const inv = 1 - p;
+        const count = kineticChars.length;
+
+        kineticChars.forEach((ch, i) => {
+          const norm = (i / Math.max(1, count - 1)) - 0.5;
+          const ty = inv * (36 + Math.abs(norm) * 44);
+          const rx = inv * 52;
+          const ry = inv * norm * 65;
+          const sx = 1 + inv * 0.42;
+          const sy = Math.max(0.45, 1 - inv * 0.46);
+          const op = Math.min(1, p * 1.35);
+          ch.style.transform = `translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+          ch.style.opacity = op.toFixed(3);
+        });
+      }
+    }
+  }
+
+  function requestScrollEffects() {
+    if (!scrollFxRaf) {
+      scrollFxRaf = requestAnimationFrame(updateScrollEffects);
+    }
+  }
+
+  window.addEventListener("scroll", requestScrollEffects, { passive: true });
+  window.addEventListener("resize", requestScrollEffects, { passive: true });
+
+  // Activate 3D Game engine only when #section-game is near/in viewport
+  const gameSectionEl = $("#section-game");
+  if (gameSectionEl && "IntersectionObserver" in window) {
+    const gameObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) gameController.onEnter();
+          else gameController.onLeave();
+        });
+      },
+      { rootMargin: "120px 0px" }
+    );
+    gameObserver.observe(gameSectionEl);
+  }
 
   /* ==================== GLOBAL KEYBOARD ESCAPE ==================== */
   document.addEventListener("keydown", (e) => {
@@ -2392,7 +2513,13 @@
   renderCalendar();
   renderSports("all");
   fetchRiyadhWeather();
+  triggerReveals(document);
+  requestScrollEffects();
 
   const initialHash = location.hash.replace("#", "");
-  switchSection(initialHash || "overview");
+  if (initialHash && initialHash !== "overview") {
+    switchSection(initialHash, { scroll: true });
+  } else {
+    setActiveNavOnly("overview", false);
+  }
 })();
