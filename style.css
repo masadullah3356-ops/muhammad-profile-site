@@ -304,38 +304,201 @@ code {
   color: var(--text-muted);
 }
 
-.main-nav {
+/* ==================== LIQUID GLASS TAB BAR ==================== */
+.main-nav.lg-bar {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
+  padding: 5px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(
+    180deg,
+    rgba(28, 22, 58, 0.62) 0%,
+    rgba(15, 11, 36, 0.56) 100%
+  );
+  border: 1px solid rgba(205, 190, 255, 0.2);
+  backdrop-filter: blur(24px) saturate(1.85);
+  -webkit-backdrop-filter: blur(24px) saturate(1.85);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0.5px rgba(155, 109, 255, 0.2),
+    inset 0 0 18px rgba(155, 109, 255, 0.08),
+    0 12px 32px rgba(4, 2, 18, 0.42);
+  isolation: isolate;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  max-width: 100%;
+  overflow: visible;
 }
 
-.nav-link {
+.lg-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.02) 38%,
+    rgba(0, 0, 0, 0.12) 100%
+  );
+  z-index: 0;
+}
+
+/* Evenodd SVG cutout overlay that subtly dims the resting shell around the moving lens */
+.lg-cutout {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  background: rgba(8, 5, 24, 0.24);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.lg-bar.is-ready .lg-cutout {
+  opacity: 1;
+}
+
+/* Lifting Liquid Glass Lens */
+.lg-lens {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  height: calc(100% - 10px);
+  width: 84px;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transform-origin: center center;
+  will-change: transform, width, opacity, box-shadow;
+  background: linear-gradient(
+    135deg,
+    rgba(155, 109, 255, 0.42) 0%,
+    rgba(104, 152, 255, 0.3) 52%,
+    rgba(34, 211, 238, 0.34) 100%
+  );
+  backdrop-filter: blur(18px) saturate(2.1) brightness(1.16);
+  -webkit-backdrop-filter: blur(18px) saturate(2.1) brightness(1.16);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -1.5px 1px rgba(34, 211, 238, 0.38),
+    inset 0 0 14px rgba(155, 109, 255, 0.26),
+    0 6px 20px rgba(8, 4, 28, 0.55),
+    0 0 22px var(--accent-glow);
+  transition: opacity 0.22s ease;
+}
+
+.lg-bar.is-ready .lg-lens {
+  opacity: 1;
+}
+
+.lg-lens-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid rgba(235, 228, 255, 0.42);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.04) 44%,
+    rgba(34, 211, 238, 0.08) 100%
+  );
+  pointer-events: none;
+}
+
+.lg-tabs {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.nav-link.lg-tab {
+  position: relative;
   border: 0;
   background: transparent;
-  color: var(--text-muted);
-  font-size: 0.83rem;
+  color: rgba(214, 208, 245, 0.78);
+  font-size: 0.81rem;
   font-weight: 600;
-  padding: 7px 11px;
+  letter-spacing: -0.005em;
+  padding: 7px 12px;
   border-radius: var(--radius-pill);
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.2s ease, background-color 0.2s ease, transform 0.18s var(--ease-out);
+  transition: color 0.18s ease, opacity 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.nav-link:hover {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.08);
+.nav-link.lg-tab:hover {
+  color: #ffffff;
 }
 
-.nav-link.is-active {
-  color: #0b0720;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  box-shadow: 0 4px 14px var(--accent-glow);
+.nav-link.lg-tab:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+/* Before JS initializes (or on mobile drawer), keep clean active styling */
+.nav-link.lg-tab.is-active {
+  color: #ffffff;
+  text-shadow: 0 0 14px rgba(155, 109, 255, 0.48);
+}
+
+.lg-bar:not(.is-ready) .nav-link.lg-tab.is-active {
+  background: linear-gradient(
+    135deg,
+    rgba(155, 109, 255, 0.42),
+    rgba(34, 211, 238, 0.34)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 4px 16px var(--accent-glow);
+}
+
+/* Active crisp label overlay clipped to the moving lens pill */
+.lg-active-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  pointer-events: none;
+  opacity: 0;
+  will-change: clip-path, opacity;
+  transition: opacity 0.18s ease;
+}
+
+.lg-bar.is-ready .lg-active-layer {
+  opacity: 1;
+}
+
+.lg-active-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.81rem;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  padding: 7px 12px;
+  white-space: nowrap;
+  color: #ffffff;
+  text-shadow: 0 1px 10px rgba(8, 5, 24, 0.55), 0 0 14px rgba(34, 211, 238, 0.45);
+}
+
+.lg-bar.is-dragging {
+  cursor: grabbing;
+}
+
+.lg-bar.is-dragging .nav-link.lg-tab {
+  cursor: grabbing;
 }
 
 .header-actions {
@@ -2187,7 +2350,7 @@ p {
 
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1120px) {
-  .main-nav {
+  .main-nav.lg-bar {
     display: none;
     position: absolute;
     top: var(--header-h);
@@ -2200,15 +2363,40 @@ p {
     background: var(--glass-bg-strong);
     border: 1px solid var(--glass-border);
     box-shadow: var(--glass-shadow);
+    overflow: hidden;
   }
 
-  .main-nav.is-open {
+  .main-nav.lg-bar.is-open {
     display: flex;
   }
 
-  .nav-link {
+  .lg-cutout,
+  .lg-lens,
+  .lg-active-layer {
+    display: none;
+  }
+
+  .lg-tabs {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .nav-link.lg-tab {
     text-align: left;
     padding: 11px 14px;
+    font-size: 0.92rem;
+  }
+
+  .nav-link.lg-tab.is-active {
+    background: linear-gradient(
+      135deg,
+      rgba(155, 109, 255, 0.36),
+      rgba(34, 211, 238, 0.26)
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      0 6px 18px var(--accent-glow);
   }
 
   .mobile-menu-btn {

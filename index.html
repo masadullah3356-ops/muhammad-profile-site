@@ -33,15 +33,22 @@
         </span>
       </a>
 
-      <nav class="main-nav" id="main-nav" aria-label="Primary navigation">
-        <button class="nav-link is-active" data-nav="overview" type="button">Overview</button>
-        <button class="nav-link" data-nav="notes" type="button">Class Notes</button>
-        <button class="nav-link" data-nav="calendar" type="button">Calendar</button>
-        <button class="nav-link" data-nav="game" type="button">3D Game</button>
-        <button class="nav-link" data-nav="gallery" type="button">AI Gallery</button>
-        <button class="nav-link" data-nav="weather" type="button">Weather</button>
-        <button class="nav-link" data-nav="sports" type="button">Sports News</button>
-        <button class="nav-link" data-nav="contact" type="button">Contact</button>
+      <nav class="main-nav lg-bar" id="main-nav" role="tablist" aria-label="Primary navigation">
+        <div class="lg-cutout" id="lg-cutout" aria-hidden="true"></div>
+        <div class="lg-lens" id="lg-lens" aria-hidden="true">
+          <span class="lg-lens-rim"></span>
+        </div>
+        <div class="lg-tabs" id="lg-tabs">
+          <button class="nav-link lg-tab is-active" id="tab-overview" role="tab" aria-selected="true" aria-controls="section-overview" tabindex="0" data-nav="overview" type="button">Overview</button>
+          <button class="nav-link lg-tab" id="tab-notes" role="tab" aria-selected="false" aria-controls="section-notes" tabindex="-1" data-nav="notes" type="button">Class Notes</button>
+          <button class="nav-link lg-tab" id="tab-calendar" role="tab" aria-selected="false" aria-controls="section-calendar" tabindex="-1" data-nav="calendar" type="button">Calendar</button>
+          <button class="nav-link lg-tab" id="tab-game" role="tab" aria-selected="false" aria-controls="section-game" tabindex="-1" data-nav="game" type="button">3D Game</button>
+          <button class="nav-link lg-tab" id="tab-gallery" role="tab" aria-selected="false" aria-controls="section-gallery" tabindex="-1" data-nav="gallery" type="button">AI Gallery</button>
+          <button class="nav-link lg-tab" id="tab-weather" role="tab" aria-selected="false" aria-controls="section-weather" tabindex="-1" data-nav="weather" type="button">Weather</button>
+          <button class="nav-link lg-tab" id="tab-sports" role="tab" aria-selected="false" aria-controls="section-sports" tabindex="-1" data-nav="sports" type="button">Sports News</button>
+          <button class="nav-link lg-tab" id="tab-contact" role="tab" aria-selected="false" aria-controls="section-contact" tabindex="-1" data-nav="contact" type="button">Contact</button>
+        </div>
+        <div class="lg-active-layer" id="lg-active-layer" aria-hidden="true"></div>
       </nav>
 
       <div class="header-actions">
