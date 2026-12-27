@@ -1385,14 +1385,30 @@
     $(`#${id}`).textContent = msg;
   }
 
-  function buildMailtoUrl({ name, email, subject, message }) {
-    const safeSubject = subject || "Hello from your profile website";
+  function buildEmailBody({ name, email, message }) {
     const lines = [];
     if (message) lines.push(message);
     if (name || email) {
       lines.push("", `— ${name || "Visitor"}${email ? ` (${email})` : ""}`);
     }
-    return `mailto:${CONTACT_FALLBACK_EMAIL}?subject=${encodeURIComponent(safeSubject)}&body=${encodeURIComponent(lines.join("\n"))}`;
+    return lines.join("\n");
+  }
+
+  function buildMailtoUrl(values) {
+    const safeSubject = values.subject || "Hello from your profile website";
+    const body = buildEmailBody(values);
+    return `mailto:${CONTACT_FALLBACK_EMAIL}?subject=${encodeURIComponent(safeSubject)}&body=${encodeURIComponent(body)}`;
+  }
+
+  function buildGmailUrl(values) {
+    const safeSubject = values.subject || "Hello from your profile website";
+    const body = buildEmailBody(values);
+    return (
+      `https://mail.google.com/mail/?view=cm&fs=1` +
+      `&to=${encodeURIComponent(CONTACT_FALLBACK_EMAIL)}` +
+      `&su=${encodeURIComponent(safeSubject)}` +
+      `&body=${encodeURIComponent(body)}`
+    );
   }
 
   function getContactValues() {
@@ -1415,7 +1431,7 @@
   }
 
   function updateMailtoHref() {
-    mailtoDirect.href = buildMailtoUrl(getContactValues());
+    mailtoDirect.href = buildGmailUrl(getContactValues());
   }
 
   async function copyTextToClipboard(text) {
@@ -1454,7 +1470,7 @@
     document.body.removeChild(a);
   }
 
-  function renderFeedbackCard({ type = "success", title, bodyHtml, copyPayload = "", mailtoUrl = "" }) {
+  function renderFeedbackCard({ type = "success", title, bodyHtml, copyPayload = "", gmailUrl = "", mailtoUrl = "" }) {
     feedbackEl.hidden = false;
     feedbackEl.className = `form-feedback${type === "error" ? " is-error" : type === "info" ? " is-info" : ""}`;
     feedbackEl.innerHTML = "";
@@ -1475,14 +1491,24 @@
       feedbackEl.appendChild(pre);
     }
 
-    if (copyPayload || mailtoUrl) {
+    if (copyPayload || gmailUrl || mailtoUrl) {
       const actions = document.createElement("div");
       actions.className = "feedback-actions";
+
+      if (gmailUrl) {
+        const gmailLink = document.createElement("a");
+        gmailLink.className = "btn btn-primary btn-sm";
+        gmailLink.href = gmailUrl;
+        gmailLink.target = "_blank";
+        gmailLink.rel = "noopener noreferrer";
+        gmailLink.textContent = "Open in Gmail ↗";
+        actions.appendChild(gmailLink);
+      }
 
       if (copyPayload) {
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
-        copyBtn.className = "btn btn-primary btn-sm";
+        copyBtn.className = gmailUrl ? "btn btn-ghost btn-sm" : "btn btn-primary btn-sm";
         copyBtn.textContent = "Copy Message";
         copyBtn.addEventListener("click", async () => {
           const ok = await copyTextToClipboard(copyPayload);
@@ -1498,7 +1524,7 @@
         const mailLink = document.createElement("a");
         mailLink.className = "btn btn-ghost btn-sm";
         mailLink.href = mailtoUrl;
-        mailLink.textContent = "Retry Email App";
+        mailLink.textContent = "Default Mail App";
         actions.appendChild(mailLink);
       }
 
@@ -1513,17 +1539,19 @@
   mailtoDirect.addEventListener("click", () => {
     updateMailtoHref();
     const values = getContactValues();
-    const mailtoUrl = mailtoDirect.href;
+    const gmailUrl = buildGmailUrl(values);
+    const mailtoUrl = buildMailtoUrl(values);
     const copyPayload = formatCopyText(values);
 
     setTimeout(() => {
       renderFeedbackCard({
         type: "info",
-        title: "Opening your email app…",
+        title: "Opening Gmail compose…",
         bodyHtml:
-          `Prepared a message to <code>${escapeHtml(CONTACT_FALLBACK_EMAIL)}</code>. ` +
-          `If nothing opened, your browser or OS may not have a default email handler configured—use <strong>Copy Message</strong> below instead.`,
+          `Prepared your message to <code>${escapeHtml(CONTACT_FALLBACK_EMAIL)}</code> in Gmail. ` +
+          `If a popup blocker stopped the new tab, click <strong>Open in Gmail ↗</strong> or <strong>Copy Message</strong> below.`,
         copyPayload,
+        gmailUrl,
         mailtoUrl,
       });
     }, 80);
@@ -1574,9 +1602,10 @@
       return;
     }
 
+    const gmailUrl = buildGmailUrl(values);
     const mailtoUrl = buildMailtoUrl(values);
     const copyPayload = formatCopyText(values);
-    mailtoDirect.href = mailtoUrl;
+    mailtoDirect.href = gmailUrl;
 
     if (FORMSPREE_ENDPOINT) {
       submitBtn.disabled = true;
@@ -1600,26 +1629,28 @@
         renderFeedbackCard({
           type: "error",
           title: "Formspree submission failed",
-          bodyHtml: "Couldn’t reach the Formspree endpoint right now. Click <strong>Copy Message</strong> or <strong>Retry Email App</strong> below so your message isn’t lost.",
+          bodyHtml: "Couldn’t reach the Formspree endpoint right now. Click <strong>Open in Gmail ↗</strong> or <strong>Copy Message</strong> below so your message isn’t lost.",
           copyPayload,
+          gmailUrl,
           mailtoUrl,
         });
         return;
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = "Send Message";
+        submitBtn.textContent = "Send via Gmail";
       }
     }
 
-    // Zero-backend fallback: trigger pre-filled mailto: AND display confirmation + Copy Message card
-    triggerMailto(mailtoUrl);
+    // Zero-backend fallback: open Gmail compose in a new tab + show confirmation card
+    window.open(gmailUrl, "_blank", "noopener,noreferrer");
     renderFeedbackCard({
       type: "success",
-      title: `Message ready, ${name}!`,
+      title: `Opening Gmail for you, ${name}!`,
       bodyHtml:
-        `Your pre-filled email draft was sent to your mail app (<code>${escapeHtml(CONTACT_FALLBACK_EMAIL)}</code>). ` +
-        `If your device has no default email app, click <strong>Copy Message</strong> below and paste it into any email client.`,
+        `A pre-filled Gmail compose window to <code>${escapeHtml(CONTACT_FALLBACK_EMAIL)}</code> was launched. ` +
+        `If your browser blocked the new tab, click <strong>Open in Gmail ↗</strong> or <strong>Copy Message</strong> below.`,
       copyPayload,
+      gmailUrl,
       mailtoUrl,
     });
   });
