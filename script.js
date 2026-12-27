@@ -844,6 +844,76 @@
     if (e.target.id === "lightbox-modal") closeLightbox();
   });
 
+  /* ==================== CLASS NOTES SEARCH & FILTER ==================== */
+  const noteCards = $$(".note-card");
+  const notesSearchInput = $("#notes-search");
+  const notesClearBtn = $("#notes-clear-btn");
+  const notesCountBadge = $("#notes-count-badge");
+  const notesEmptyEl = $("#notes-empty");
+  const notesEmptyQuery = $("#notes-empty-query");
+  const notesResetBtn = $("#notes-reset-btn");
+  const notesFilterBtns = $$("[data-notes-filter]");
+  let activeNotesFilter = "all";
+
+  function filterClassNotes() {
+    if (!notesSearchInput) return;
+    const rawQuery = notesSearchInput.value.trim();
+    const query = rawQuery.toLowerCase();
+    notesClearBtn.hidden = rawQuery.length === 0;
+
+    let visibleCount = 0;
+    const totalCount = noteCards.length;
+
+    noteCards.forEach((card) => {
+      const catMatch = activeNotesFilter === "all" || card.dataset.noteCat === activeNotesFilter;
+      const textMatch = !query || card.textContent.toLowerCase().includes(query);
+      const isMatch = catMatch && textMatch;
+      card.classList.toggle("is-hidden", !isMatch);
+      if (isMatch) {
+        visibleCount++;
+        // Ensure filtered items below the fold become visible smoothly right away
+        if (query || activeNotesFilter !== "all") {
+          card.style.transitionDelay = "0ms";
+          card.classList.add("is-visible");
+        }
+      }
+    });
+
+    notesCountBadge.textContent = `Showing ${visibleCount} of ${totalCount} ${visibleCount === 1 ? "note" : "notes"}`;
+
+    if (visibleCount === 0) {
+      notesEmptyEl.hidden = false;
+      notesEmptyQuery.textContent = rawQuery ? `"${rawQuery}"` : "this topic filter";
+    } else {
+      notesEmptyEl.hidden = true;
+    }
+  }
+
+  if (notesSearchInput) {
+    notesSearchInput.addEventListener("input", filterClassNotes);
+
+    notesClearBtn.addEventListener("click", () => {
+      notesSearchInput.value = "";
+      filterClassNotes();
+      notesSearchInput.focus();
+    });
+
+    notesFilterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeNotesFilter = btn.dataset.notesFilter;
+        notesFilterBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+        filterClassNotes();
+      });
+    });
+
+    notesResetBtn.addEventListener("click", () => {
+      notesSearchInput.value = "";
+      activeNotesFilter = "all";
+      notesFilterBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.notesFilter === "all"));
+      filterClassNotes();
+    });
+  }
+
   /* ==================== SPORTS NEWS FEED ==================== */
   function renderSports(filter = "all") {
     const grid = $("#sports-grid");
