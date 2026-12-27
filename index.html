@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Personal profile website for Muhammad Asadullah featuring web development projects, Arduino Uno builds, interactive calendar, 3D neon runner game, AI gallery, live Riyadh weather mood, and football news." />
+  <title>Muhammad Asadullah — Tech, Web &amp; Arduino Profile</title>
+
+  <!-- Cohesive Google Fonts pairing: Space Grotesk + Plus Jakarta Sans + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-mood="night" data-mood-mode="auto">
+  <!-- Lightweight 60 fps Weather Mood canvas background -->
+  <canvas id="mood-canvas" aria-hidden="true"></canvas>
+
+  <!-- Subtle atmospheric gradient blobs (GPU-accelerated) -->
+  <div class="bg-orb orb-1" aria-hidden="true"></div>
+  <div class="bg-orb orb-2" aria-hidden="true"></div>
+  <div class="bg-orb orb-3" aria-hidden="true"></div>
+
+  <!-- Header & Smooth Navigation -->
+  <header class="site-header" id="top">
+    <div class="header-inner">
+      <a href="#overview" class="brand" data-nav="overview" aria-label="Muhammad Asadullah Home">
+        <span class="brand-badge" aria-hidden="true">MA</span>
+        <span class="brand-text">
+          <strong>Muhammad</strong>
+          <small>Tech &bull; Web &bull; Arduino</small>
+        </span>
+      </a>
+
+      <nav class="main-nav" id="main-nav" aria-label="Primary navigation">
+        <button class="nav-link is-active" data-nav="overview" type="button">Overview</button>
+        <button class="nav-link" data-nav="calendar" type="button">Calendar</button>
+        <button class="nav-link" data-nav="game" type="button">3D Game</button>
+        <button class="nav-link" data-nav="gallery" type="button">AI Gallery</button>
+        <button class="nav-link" data-nav="weather" type="button">Weather</button>
+        <button class="nav-link" data-nav="sports" type="button">Sports News</button>
+        <button class="nav-link" data-nav="contact" type="button">Contact</button>
+      </nav>
+
+      <div class="header-actions">
+        <button class="live-mood-chip" id="header-weather-chip" data-nav="weather" type="button" title="Jump to Weather">
+          <span class="chip-dot" aria-hidden="true"></span>
+          <span id="header-weather-text">Riyadh --°C</span>
+        </button>
+        <button class="mobile-menu-btn" id="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="main-nav">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- ==================== 1. OVERVIEW ==================== -->
+    <section class="tab-section is-active" id="section-overview" data-section="overview" aria-labelledby="overview-title">
+      <div class="hero glass-card reveal">
+        <div class="hero-content">
+          <div class="eyebrow">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            Personal Profile &bull; Live Weather Mood
+          </div>
+          <h1 id="overview-title">
+            Hi, I’m <span class="gradient-text">Muhammad Asadullah</span>
+          </h1>
+          <p class="hero-lead">
+            I’m a student maker passionate about <strong>technology</strong>, clean <strong>web development</strong>, and hands-on <strong>Arduino Uno projects</strong>. This interactive site adapts its entire atmosphere to Riyadh’s live weather while running smoothly at 60 fps in pure HTML, CSS, and JavaScript.
+          </p>
+          <div class="hero-cta">
+            <button class="btn btn-primary" data-nav="game" type="button">
+              <span>Play 3D Neon Runner</span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <button class="btn btn-ghost" data-nav="calendar" type="button">Open Calendar</button>
+            <button class="btn btn-ghost" data-nav="gallery" type="button">Explore AI Gallery</button>
+          </div>
+          <div class="hero-tags" aria-label="Interests">
+            <span class="tag">Web Development</span>
+            <span class="tag">Arduino Uno</span>
+            <span class="tag">Three.js 3D</span>
+            <span class="tag">AI Creative Media</span>
+            <span class="tag">Football / Soccer</span>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="profile-orb-card">
+            <div class="orb-ring" aria-hidden="true"></div>
+            <div class="avatar-monogram" aria-hidden="true">MA</div>
+            <div class="profile-mini-meta">
+              <p class="mini-label">Current Mood</p>
+              <p class="mini-value" id="overview-mood-label">Night (Auto)</p>
+            </div>
+            <div class="profile-mini-stats">
+              <div>
+                <span class="stat-num" id="overview-event-count">2</span>
+                <span class="stat-label">Calendar Notes</span>
+              </div>
+              <div>
+                <span class="stat-num" id="overview-high-score">0</span>
+                <span class="stat-label">3D High Score</span>
+              </div>
+              <div>
+                <span class="stat-num" id="overview-temp">--°</span>
+                <span class="stat-label">Riyadh</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick-Launch Bento Grid -->
+      <div class="section-heading-row reveal">
+        <h2>Explore Everything Inside</h2>
+        <p>Click any module to switch smoothly without reloading the page.</p>
+      </div>
+
+      <div class="bento-grid">
+        <button class="bento-card glass-card reveal" data-nav="calendar" type="button">
+          <span class="card-icon" aria-hidden="true">📅</span>
+          <h3>Interactive Calendar</h3>
+          <p>Browse months, click any day to add or edit notes, and keep milestones saved in <code>localStorage</code>.</p>
+          <span class="card-link">Open Calendar →</span>
+        </button>
+
+        <button class="bento-card glass-card reveal" data-nav="game" type="button">
+          <span class="card-icon" aria-hidden="true">🎮</span>
+          <h3>3D Neon Runner</h3>
+          <p>Dodge glowing obstacles in Three.js with keyboard or mobile touch controls and saved high scores.</p>
+          <span class="card-link">Launch Game →</span>
+        </button>
+
+        <button class="bento-card glass-card reveal" data-nav="gallery" type="button">
+          <span class="card-icon" aria-hidden="true">✨</span>
+          <h3>AI Gallery</h3>
+          <p>Browse lazy-loaded AI images and looping video slots inside a smooth fullscreen lightbox.</p>
+          <span class="card-link">View Gallery →</span>
+        </button>
+
+        <button class="bento-card glass-card reveal" data-nav="weather" type="button">
+          <span class="card-icon" aria-hidden="true">🌤️</span>
+          <h3>Live Riyadh Weather</h3>
+          <p>Powered by Open-Meteo with no API key required—automatically driving the page’s Weather Mood.</p>
+          <span class="card-link">Check Weather →</span>
+        </button>
+
+        <button class="bento-card glass-card reveal" data-nav="sports" type="button">
+          <span class="card-icon" aria-hidden="true">⚽</span>
+          <h3>Football News</h3>
+          <p>Browser-friendly, CORS-safe sports headlines with clean fallback cards and easy sport swapping.</p>
+          <span class="card-link">Read Headlines →</span>
+        </button>
+
+        <button class="bento-card glass-card reveal" data-nav="contact" type="button">
+          <span class="card-icon" aria-hidden="true">✉️</span>
+          <h3>Contact Form</h3>
+          <p>Clean client-side validation, instant confirmation state, and privacy-safe <code>mailto:</code> fallback.</p>
+          <span class="card-link">Send a Message →</span>
+        </button>
+      </div>
+
+      <!-- Featured Focus / Arduino Highlight -->
+      <div class="glass-card spotlight-card reveal">
+        <div>
+          <span class="eyebrow small">Maker Spotlight</span>
+          <h3>Arduino Uno &amp; Creative Coding</h3>
+          <p>From wiring an Arduino Uno Dino Game build on a tiny OLED screen to crafting GPU-accelerated browser games and modern interfaces, I enjoy combining hardware tinkering with clean front-end engineering.</p>
+        </div>
+        <div class="spotlight-milestones">
+          <div class="milestone-pill">
+            <span class="dot"></span>
+            <div>
+              <strong>Arduino Uno Dino Game Build</strong>
+              <small>Pre-seeded in Calendar</small>
+            </div>
+          </div>
+          <div class="milestone-pill">
+            <span class="dot accent"></span>
+            <div>
+              <strong>Project Due: Sunday, Jan 10, 2027</strong>
+              <small>Final Showcase Deadline</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. CALENDAR ==================== -->
+    <section class="tab-section" id="section-calendar" data-section="calendar" aria-labelledby="calendar-title">
+      <div class="section-header reveal">
+        <div>
+          <span class="eyebrow small">Saved Locally</span>
+          <h2 id="calendar-title">Interactive Calendar</h2>
+          <p>Click any date to add, edit, or delete an event note. Everything persists in your browser via <code>localStorage</code>.</p>
+        </div>
+        <div class="calendar-controls">
+          <button class="btn btn-ghost btn-sm" id="cal-prev" type="button" aria-label="Previous month">← Prev</button>
+          <button class="btn btn-primary btn-sm" id="cal-today" type="button">Today</button>
+          <button class="btn btn-ghost btn-sm" id="cal-next" type="button" aria-label="Next month">Next →</button>
+        </div>
+      </div>
+
+      <div class="calendar-layout">
+        <div class="glass-card calendar-panel reveal">
+          <div class="calendar-month-bar">
+            <h3 id="cal-month-label">December 2026</h3>
+            <span class="badge" id="cal-event-badge">0 events this month</span>
+          </div>
+          <div class="calendar-weekdays" aria-hidden="true">
+            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span>
+            <span>Thu</span><span>Fri</span><span>Sat</span>
+          </div>
+          <div class="calendar-grid" id="cal-grid" role="grid" aria-label="Calendar days"></div>
+        </div>
+
+        <aside class="glass-card milestones-panel reveal">
+          <div class="panel-header-row">
+            <h3>Saved Milestones</h3>
+            <button class="text-btn" id="cal-reset-demo" type="button" title="Restore example milestones if deleted">Reset samples</button>
+          </div>
+          <p class="muted-small">Jump straight to any saved note or click a day on the calendar to add a new one.</p>
+          <ul class="milestone-list" id="milestone-list"></ul>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 3D GAME ==================== -->
+    <section class="tab-section" id="section-game" data-section="game" aria-labelledby="game-title">
+      <div class="section-header reveal">
+        <div>
+          <span class="eyebrow small">Three.js WebGL</span>
+          <h2 id="game-title">Neon Cyber Runner 3D</h2>
+          <p>Dodge incoming neon barriers and collect glowing energy orbs. Use <strong>Arrow keys / WASD</strong> and <strong>Space</strong> to jump, or the touch buttons on mobile.</p>
+        </div>
+        <div class="game-controls-bar">
+          <button class="btn btn-primary btn-sm" id="game-start" type="button">Start</button>
+          <button class="btn btn-ghost btn-sm" id="game-pause" type="button" disabled>Pause</button>
+          <button class="btn btn-ghost btn-sm" id="game-restart" type="button">Restart</button>
+        </div>
+      </div>
+
+      <div class="glass-card game-shell reveal">
+        <div class="game-hud" role="status" aria-live="polite">
+          <div class="hud-item">
+            <span class="hud-label">Score</span>
+            <strong class="hud-value mono-num" id="game-score">0</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">High Score</span>
+            <strong class="hud-value accent mono-num" id="game-highscore">0</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Speed</span>
+            <strong class="hud-value mono-num" id="game-speed">1.0x</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Engine / State</span>
+            <strong class="hud-value status-pill" id="game-status">Ready</strong>
+          </div>
+        </div>
+
+        <div class="game-viewport" id="game-viewport">
+          <canvas id="game-canvas" aria-label="3D Neon Runner Game Canvas"></canvas>
+          <canvas id="game-canvas-2d" class="game-canvas-fallback" aria-label="Neon Runner Fallback Canvas" hidden></canvas>
+          <span class="engine-badge" id="game-engine-badge">Loading Engine…</span>
+          <div class="game-overlay" id="game-overlay">
+            <div class="overlay-card">
+              <h3 id="overlay-title">Neon Cyber Runner</h3>
+              <p id="overlay-text">Press Start (or Space) to launch down the neon track. Dodge obstacles and grab cyan orbs for +25 bonus points.</p>
+              <button class="btn btn-primary" id="overlay-play-btn" type="button">Play Now</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mobile & Quick Touch Controls -->
+        <div class="touch-controls" aria-label="Touch game controls">
+          <button class="touch-btn" id="touch-left" type="button" aria-label="Move Left">◀ Left</button>
+          <button class="touch-btn touch-jump" id="touch-jump" type="button" aria-label="Jump">▲ Jump</button>
+          <button class="touch-btn" id="touch-right" type="button" aria-label="Move Right">Right ▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. AI GALLERY ==================== -->
+    <section class="tab-section" id="section-gallery" data-section="gallery" aria-labelledby="gallery-title">
+      <div class="section-header reveal">
+        <div>
+          <span class="eyebrow small">Visual Showcase</span>
+          <h2 id="gallery-title">AI Images &amp; Looping Videos</h2>
+          <p>Lightweight, relative-path gallery slots inside <code>assets/</code>. Click any item to inspect it in the smooth lightbox modal.</p>
+        </div>
+        <div class="filter-pills" role="tablist" aria-label="Gallery filters">
+          <button class="pill is-active" data-gallery-filter="all" type="button">All</button>
+          <button class="pill" data-gallery-filter="image" type="button">Images</button>
+          <button class="pill" data-gallery-filter="video" type="button">Featured Video</button>
+        </div>
+      </div>
+
+      <div class="gallery-grid" id="gallery-grid">
+        <!-- Image 1 -->
+        <figure class="gallery-card glass-card reveal" data-media-type="image" data-caption="Glowing Arduino Uno concept with a tiny OLED Dino Runner display." data-src="assets/ai-arduino-neon.svg" data-title="Arduino Uno Neon Desk">
+          <div class="media-frame">
+            <img src="assets/ai-arduino-neon.svg" alt="Glowing Arduino Uno microcontroller board on a dark desk with violet and cyan neon lights" loading="lazy" />
+            <span class="media-badge">AI Image</span>
+          </div>
+          <figcaption>
+            <strong>Arduino Uno Neon Desk</strong>
+            <span>Hardware &bull; Concept Art</span>
+          </figcaption>
+        </figure>
+
+        <!-- Image 2 -->
+        <figure class="gallery-card glass-card reveal" data-media-type="image" data-caption="Futuristic Riyadh skyline at dusk with subtle violet and warm amber accents." data-src="assets/ai-riyadh-future.svg" data-title="Future Riyadh Dusk">
+          <div class="media-frame">
+            <img src="assets/ai-riyadh-future.svg" alt="Futuristic Riyadh skyline at dusk with glowing violet and amber towers" loading="lazy" />
+            <span class="media-badge">AI Image</span>
+          </div>
+          <figcaption>
+            <strong>Future Riyadh Dusk</strong>
+            <span>Cityscape &bull; Sci-Fi</span>
+          </figcaption>
+        </figure>
+
+        <!-- Image 3 -->
+        <figure class="gallery-card glass-card reveal" data-media-type="image" data-caption="Minimalist 3D synthwave endless runner track inspired by the built-in Three.js game." data-src="assets/ai-cyber-track.svg" data-title="Neon Runner Grid">
+          <div class="media-frame">
+            <img src="assets/ai-cyber-track.svg" alt="Abstract 3D neon geometric endless runner track floating in space" loading="lazy" />
+            <span class="media-badge">AI Image</span>
+          </div>
+          <figcaption>
+            <strong>Neon Runner Grid</strong>
+            <span>3D Art &bull; Synthwave</span>
+          </figcaption>
+        </figure>
+
+        <!-- Featured Full-Width Showcase Video -->
+        <figure class="gallery-card featured-video-card glass-card reveal" data-media-type="video" data-caption="A sleek zoom into an Arduino Uno with extension wires, transitioning into a glowing coding screen, and looping into a dark violet/cyan synthwave Riyadh skyline grid." data-src="assets/featured-grid.mp4" data-poster="assets/ai-riyadh-future.svg" data-title="Arduino Uno to Synthwave Riyadh Loop">
+          <div class="media-frame video-frame featured-video-frame">
+            <img class="video-poster-layer" src="assets/ai-riyadh-future.svg" alt="Arduino Uno to Synthwave Riyadh Loop preview poster" loading="lazy" />
+            <video src="assets/featured-grid.mp4" autoplay loop muted playsinline controls preload="metadata" poster="assets/ai-riyadh-future.svg" aria-label="Arduino Uno to Synthwave Riyadh Loop video"></video>
+            <div class="video-fallback-hint">
+              <span class="play-ring" aria-hidden="true">▶</span>
+              <span>Loading <code>assets/featured-grid.mp4</code>…</span>
+            </div>
+            <span class="media-badge video-badge">Featured Loop &bull; MP4</span>
+          </div>
+          <figcaption class="featured-caption">
+            <div class="featured-caption-copy">
+              <span class="eyebrow small featured-eyebrow">Featured AI Animation</span>
+              <strong class="featured-title">Arduino Uno to Synthwave Riyadh Loop</strong>
+              <span class="featured-desc">A sleek zoom into an Arduino Uno with extension wires, transitioning into a glowing coding screen, and looping into a dark violet/cyan synthwave Riyadh skyline grid.</span>
+            </div>
+            <button class="btn btn-ghost btn-sm featured-expand-btn" type="button">Expand in Lightbox ↗</button>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ==================== 5. WEATHER ==================== -->
+    <section class="tab-section" id="section-weather" data-section="weather" aria-labelledby="weather-title">
+      <div class="section-header reveal">
+        <div>
+          <span class="eyebrow small">Open-Meteo Live API</span>
+          <h2 id="weather-title">Riyadh Weather &amp; Mood Engine</h2>
+          <p>Live weather from Open-Meteo (no API key required) automatically adjusts the entire site’s atmosphere.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" id="weather-refresh" type="button">↻ Refresh Weather</button>
+      </div>
+
+      <div class="weather-layout">
+        <div class="glass-card weather-hero-card reveal">
+          <div class="weather-main-row">
+            <div class="weather-icon-big" id="weather-icon" aria-hidden="true">🌙</div>
+            <div>
+              <p class="weather-location">Riyadh, Saudi Arabia</p>
+              <div class="weather-temp-big" id="weather-temp">--°C</div>
+              <p class="weather-condition" id="weather-condition">Loading live forecast…</p>
+            </div>
+          </div>
+
+          <div class="weather-metrics">
+            <div class="metric-box">
+              <span class="metric-label">Wind Speed</span>
+              <strong id="weather-wind">-- km/h</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Cycle</span>
+              <strong id="weather-daynight">--</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Active Mood</span>
+              <strong id="weather-active-mood">Night</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Last Updated</span>
+              <strong id="weather-updated">--:--</strong>
+            </div>
+          </div>
+
+          <p class="weather-status-note" id="weather-status-note">Fetching current conditions from Open-Meteo…</p>
+        </div>
+
+        <div class="glass-card mood-preview-card reveal">
+          <h3>Weather Mood Preview</h3>
+          <p class="muted-small">Teachers and visitors can preview every animated atmosphere anytime—or return to <strong>Auto</strong> to follow live Riyadh weather.</p>
+          <div class="mood-btn-grid">
+            <button class="mood-select-btn" data-set-mood="auto" type="button">
+              <span>🔄</span>
+              <strong>Auto (Live)</strong>
+              <small>Open-Meteo</small>
+            </button>
+            <button class="mood-select-btn" data-set-mood="sunny" type="button">
+              <span>☀️</span>
+              <strong>Sunny</strong>
+              <small>Golden glow</small>
+            </button>
+            <button class="mood-select-btn" data-set-mood="rain" type="button">
+              <span>🌧️</span>
+              <strong>Rain</strong>
+              <small>Slate &amp; drops</small>
+            </button>
+            <button class="mood-select-btn" data-set-mood="cloudy" type="button">
+              <span>☁️</span>
+              <strong>Cloudy</strong>
+              <small>Drifting clouds</small>
+            </button>
+            <button class="mood-select-btn" data-set-mood="night" type="button">
+              <span>🌙</span>
+              <strong>Night</strong>
+              <small>Stars &amp; violet</small>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. SPORTS NEWS ==================== -->
+    <section class="tab-section" id="section-sports" data-section="sports" aria-labelledby="sports-title">
+      <div class="section-header reveal">
+        <div>
+          <span class="eyebrow small">Favourite Sport</span>
+          <h2 id="sports-title">Football / Soccer News</h2>
+          <p>CORS-safe headlines and an optional widget slot—easily swappable in <code>SPORTS_CONFIG</code> inside <code>script.js</code>.</p>
+        </div>
+        <div class="filter-pills" id="sports-filters" role="tablist" aria-label="Football news categories">
+          <button class="pill is-active" data-sports-filter="all" type="button">All</button>
+          <button class="pill" data-sports-filter="international" type="button">International</button>
+          <button class="pill" data-sports-filter="saudi" type="button">Saudi Pro League</button>
+          <button class="pill" data-sports-filter="ucl" type="button">Champions League</button>
+        </div>
+      </div>
+
+      <div class="glass-card notice-banner reveal">
+        <span aria-hidden="true">ℹ️</span>
+        <p><strong>Browser-Friendly Notice:</strong> To avoid blocked RSS requests and broken CORS errors on static GitHub/Vercel hosting, this section uses styled football fallback cards by default. If your browser blocks third-party sports embed scripts, these clean cards remain readable and interactive.</p>
+      </div>
+
+      <div class="sports-grid" id="sports-grid"></div>
+    </section>
+
+    <!-- ==================== 7. CONTACT ==================== -->
+    <section class="tab-section" id="section-contact" data-section="contact" aria-labelledby="contact-title">
+      <div class="section-header reveal">
+        <div>
+          <span class="eyebrow small">Get in Touch</span>
+          <h2 id="contact-title">Contact Muhammad</h2>
+          <p>Send a note about web development, Arduino Uno builds, or school projects. Zero secret keys or private contact details are stored here.</p>
+        </div>
+      </div>
+
+      <div class="contact-layout">
+        <form class="glass-card contact-form reveal" id="contact-form" novalidate>
+          <div class="form-row">
+            <div class="field-group">
+              <label for="contact-name">Your Name</label>
+              <input type="text" id="contact-name" name="name" placeholder="e.g. Alex Rahman" required minlength="2" />
+              <span class="field-error" id="err-name" aria-live="polite"></span>
+            </div>
+            <div class="field-group">
+              <label for="contact-email">Your Email</label>
+              <input type="email" id="contact-email" name="email" placeholder="you@example.com" required />
+              <span class="field-error" id="err-email" aria-live="polite"></span>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="contact-subject">Subject</label>
+            <input type="text" id="contact-subject" name="subject" placeholder="Project collaboration, Arduino question, feedback…" required minlength="3" />
+            <span class="field-error" id="err-subject" aria-live="polite"></span>
+          </div>
+
+          <div class="field-group">
+            <label for="contact-message">Message</label>
+            <textarea id="contact-message" name="message" rows="5" placeholder="Write your message here…" required minlength="10"></textarea>
+            <span class="field-error" id="err-message" aria-live="polite"></span>
+          </div>
+
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit" id="contact-submit">Send Message</button>
+            <a class="btn btn-ghost" id="mailto-direct" href="mailto:muhammad.asadullah@example.com?subject=Hello%20from%20your%20profile%20website">Open Email App</a>
+            <button class="btn btn-ghost btn-sm" id="copy-email-btn" type="button">Copy Email</button>
+          </div>
+
+          <div class="form-feedback" id="contact-feedback" role="status" aria-live="polite" hidden></div>
+        </form>
+
+        <aside class="glass-card contact-info reveal">
+          <h3>Privacy &amp; Hosting Notes</h3>
+          <ul class="info-list">
+            <li>
+              <strong>No Secret Keys</strong>
+              <span>Ready for a free Formspree endpoint placeholder in <code>script.js</code>—never commits passwords or private tokens.</span>
+            </li>
+            <li>
+              <strong>Safe Public Profile</strong>
+              <span>Contains no personal phone number or home address. Uses a replaceable placeholder email for the <code>mailto:</code> fallback.</span>
+            </li>
+            <li>
+              <strong>Zero Build Step</strong>
+              <span>Pure HTML, CSS, and JS with relative paths, ready to push to GitHub and deploy on Vercel Hobby.</span>
+            </li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Corner Weather Mood Preview Switcher -->
+  <div class="mood-corner-switcher" id="mood-corner-switcher" aria-label="Weather Mood Preview Switcher">
+    <button class="corner-toggle" id="corner-toggle" type="button" aria-expanded="false" aria-controls="corner-menu" title="Preview Weather Mood">
+      <span id="corner-mood-icon" aria-hidden="true">🌙</span>
+      <span class="corner-label">Mood</span>
+    </button>
+    <div class="corner-menu glass-card" id="corner-menu" hidden>
+      <p class="corner-menu-title">Weather Mood Preview</p>
+      <div class="corner-mood-list">
+        <button data-set-mood="auto" type="button">🔄 Auto</button>
+        <button data-set-mood="sunny" type="button">☀️ Sunny</button>
+        <button data-set-mood="rain" type="button">🌧️ Rain</button>
+        <button data-set-mood="cloudy" type="button">☁️ Cloudy</button>
+        <button data-set-mood="night" type="button">🌙 Night</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Calendar Event Editor Modal -->
+  <div class="modal-backdrop" id="event-modal" role="dialog" aria-modal="true" aria-labelledby="event-modal-title" hidden>
+    <div class="modal-card glass-card">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow small" id="event-modal-date-label">Date</span>
+          <h3 id="event-modal-title">Edit Event Note</h3>
+        </div>
+        <button class="icon-close" id="event-modal-close" type="button" aria-label="Close modal">✕</button>
+      </div>
+      <form id="event-form">
+        <div class="field-group">
+          <label for="event-title-input">Event / Milestone Title</label>
+          <input type="text" id="event-title-input" maxlength="80" placeholder="e.g. Arduino Uno Demo" required />
+        </div>
+        <div class="field-group">
+          <label for="event-note-input">Notes (optional)</label>
+          <textarea id="event-note-input" rows="4" maxlength="400" placeholder="Add details, reminders, or checklist items…"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-danger btn-sm" id="event-delete-btn" type="button" hidden>Delete</button>
+          <div class="modal-actions-right">
+            <button class="btn btn-ghost btn-sm" id="event-cancel-btn" type="button">Cancel</button>
+            <button class="btn btn-primary btn-sm" type="submit">Save Note</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Gallery Lightbox Modal -->
+  <div class="modal-backdrop lightbox-backdrop" id="lightbox-modal" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" hidden>
+    <div class="lightbox-card glass-card">
+      <button class="icon-close lightbox-close" id="lightbox-close" type="button" aria-label="Close lightbox">✕</button>
+      <div class="lightbox-media" id="lightbox-media"></div>
+      <div class="lightbox-footer">
+        <div>
+          <h3 id="lightbox-title">Media Title</h3>
+          <p id="lightbox-caption"></p>
+        </div>
+        <div class="lightbox-nav">
+          <button class="btn btn-ghost btn-sm" id="lightbox-prev" type="button" aria-label="Previous item">← Prev</button>
+          <button class="btn btn-ghost btn-sm" id="lightbox-next" type="button" aria-label="Next item">Next →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <p>© <span id="footer-year">2026</span> Muhammad Asadullah &bull; Built with vanilla HTML, CSS &amp; JavaScript</p>
+  </footer>
+
+  <!-- Script loads Three.js reliably with multi-CDN fallback + playable 2D fallback -->
+  <script src="script.js" defer></script>
+</body>
+</html>

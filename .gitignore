@@ -1,0 +1,10 @@
+# Keep unrelated workspace items out of the profile website repo
+cyber game/
+sketch_dec26a.ino/
+*.zip
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

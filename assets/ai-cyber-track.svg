@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="Abstract 3D neon synthwave endless runner track">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#070417"/>
+      <stop offset="55%" stop-color="#1e104d"/>
+      <stop offset="100%" stop-color="#581c87"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f472b6"/>
+      <stop offset="55%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e104d"/>
+      <stop offset="100%" stop-color="#05030e"/>
+    </linearGradient>
+    <filter id="neon" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="960" height="295" fill="url(#sky)"/>
+  <circle cx="480" cy="245" r="118" fill="url(#sun)" filter="url(#neon)"/>
+  <!-- Horizon scanlines over sun -->
+  <g fill="#1e104d" opacity="0.55">
+    <rect x="350" y="220" width="260" height="6"/>
+    <rect x="350" y="242" width="260" height="8"/>
+    <rect x="350" y="266" width="260" height="11"/>
+  </g>
+  <!-- Wireframe horizon mountains -->
+  <polygon points="0,295 140,190 280,295" fill="#0d0826" stroke="#a78bfa" stroke-width="1.5"/>
+  <polygon points="690,295 820,175 960,295" fill="#0d0826" stroke="#22d3ee" stroke-width="1.5"/>
+  <!-- Endless runner ground -->
+  <rect y="295" width="960" height="245" fill="url(#ground)"/>
+  <line x1="0" y1="295" x2="960" y2="295" stroke="#22d3ee" stroke-width="3" filter="url(#neon)"/>
+  <!-- Perspective grid -->
+  <g stroke="#a855f7" stroke-opacity="0.7" stroke-width="1.8">
+    <line x1="480" y1="295" x2="-80" y2="540"/>
+    <line x1="480" y1="295" x2="140" y2="540"/>
+    <line x1="480" y1="295" x2="320" y2="540"/>
+    <line x1="480" y1="295" x2="480" y2="540" stroke="#22d3ee"/>
+    <line x1="480" y1="295" x2="640" y2="540"/>
+    <line x1="480" y1="295" x2="820" y2="540"/>
+    <line x1="480" y1="295" x2="1040" y2="540"/>
+  </g>
+  <g stroke="#f472b6" stroke-opacity="0.45" stroke-width="1.5">
+    <line x1="0" y1="316" x2="960" y2="316"/>
+    <line x1="0" y1="344" x2="960" y2="344"/>
+    <line x1="0" y1="382" x2="960" y2="382"/>
+    <line x1="0" y1="432" x2="960" y2="432"/>
+    <line x1="0" y1="494" x2="960" y2="494"/>
+  </g>
+  <!-- Glowing prism obstacles -->
+  <g filter="url(#neon)">
+    <rect x="330" y="340" width="52" height="58" rx="6" fill="#ec4899" fill-opacity="0.75" stroke="#fbcfe8" stroke-width="2"/>
+    <rect x="572" y="365" width="60" height="48" rx="6" fill="#a855f7" fill-opacity="0.75" stroke="#e9d5ff" stroke-width="2"/>
+    <!-- Floating bonus orb -->
+    <circle cx="480" cy="378" r="18" fill="#22d3ee" stroke="#cffafe" stroke-width="2"/>
+  </g>
+  <!-- Player hover cube -->
+  <g transform="translate(446,438)" filter="url(#neon)">
+    <polygon points="34,0 68,18 34,36 0,18" fill="#22d3ee"/>
+    <polygon points="0,18 34,36 34,68 0,50" fill="#0891b2"/>
+    <polygon points="68,18 34,36 34,68 68,50" fill="#7c3aed"/>
+  </g>
+</svg>
