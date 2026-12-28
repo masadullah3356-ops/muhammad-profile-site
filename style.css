@@ -889,19 +889,32 @@ code {
   color: var(--text-dim);
 }
 
-.s31-head-anim {
+.tsa-text {
   perspective: 500px;
 }
 
-.s31-head-word {
+.tsa-word {
   display: inline-block;
   white-space: nowrap;
 }
 
-.s31-head-char {
+.tsa-char {
   display: inline-block;
   will-change: transform, opacity;
   transform-style: preserve-3d;
+}
+
+.gradient-text .tsa-char {
+  background-image: var(--flow-grad-subtle);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: textFlowSweep 9s linear infinite;
+}
+
+.tsa-block {
+  will-change: transform, opacity;
 }
 
 @keyframes sectionEnter {
@@ -3002,9 +3015,17 @@ p {
 
   .k-char,
   .k-word,
+  .tsa-char,
+  .gradient-text .tsa-char,
   .brand-text strong,
   .gradient-text {
     animation: none !important;
     background-position: 0% 50% !important;
+  }
+
+  .tsa-char,
+  .tsa-block {
+    transform: none !important;
+    opacity: 1 !important;
   }
 }
