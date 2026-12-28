@@ -182,22 +182,89 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
-/* ==================== AURORA BACKGROUND (HERO & HEADER) ==================== */
+/* ==================== TOP SCROLL PROGRESS, PARTICLE CANVAS & CURSOR GLOW ==================== */
+#scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  z-index: 120;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: linear-gradient(90deg, #8b5cf6 0%, #6366f1 45%, #22d3ee 100%);
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.75), 0 0 22px rgba(34, 211, 238, 0.55);
+  pointer-events: none;
+  will-change: transform;
+}
+
+#bg-particles {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+}
+
+#cursor-glow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    rgba(139, 92, 246, 0.14) 0%,
+    rgba(34, 211, 238, 0.08) 38%,
+    transparent 70%
+  );
+  transform: translate3d(-50%, -50%, 0);
+  transition: opacity 0.25s ease;
+  will-change: transform, opacity;
+}
+
+.click-ripple {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 115;
+  border: 1.5px solid rgba(34, 211, 238, 0.75);
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.65);
+  animation: rippleShockwave 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes rippleShockwave {
+  0% { transform: scale(0.5); opacity: 0.9; }
+  100% { transform: scale(6.5); opacity: 0; }
+}
+
+/* ==================== AURORA / MESH GRADIENT DRIFT ==================== */
 .aurora-bg {
   position: fixed;
   inset: -10% -10% auto -10%;
-  height: 70vh;
+  height: 75vh;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
 .aurora-band {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  filter: blur(78px);
+  filter: blur(82px);
   will-change: transform;
 }
 
@@ -207,6 +274,7 @@ code {
   top: -10%;
   left: 6%;
   background: radial-gradient(ellipse at center, rgba(139, 92, 246, 0.28), rgba(99, 102, 241, 0.12) 55%, transparent 78%);
+  animation: auroraDrift1 16s ease-in-out infinite alternate;
 }
 
 .aurora-2 {
@@ -215,6 +283,31 @@ code {
   top: 2%;
   right: 4%;
   background: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.22), rgba(139, 92, 246, 0.1) 55%, transparent 78%);
+  animation: auroraDrift2 20s ease-in-out infinite alternate;
+}
+
+.aurora-3 {
+  width: 52vw;
+  height: 30vh;
+  top: 14%;
+  left: 22%;
+  background: radial-gradient(ellipse at center, rgba(236, 72, 153, 0.14), rgba(139, 92, 246, 0.06) 55%, transparent 78%);
+  animation: auroraDrift3 24s ease-in-out infinite alternate;
+}
+
+@keyframes auroraDrift1 {
+  0% { transform: translate3d(-24px, -10px, 0) rotate(-2deg); }
+  100% { transform: translate3d(34px, 18px, 0) rotate(3deg); }
+}
+
+@keyframes auroraDrift2 {
+  0% { transform: translate3d(26px, 12px, 0) rotate(2deg); }
+  100% { transform: translate3d(-32px, -16px, 0) rotate(-3deg); }
+}
+
+@keyframes auroraDrift3 {
+  0% { transform: translate3d(0, 14px, 0) scale(0.96); }
+  100% { transform: translate3d(22px, -18px, 0) scale(1.06); }
 }
 
 /* ==================== BACKGROUND LAYERS ==================== */
@@ -922,6 +1015,129 @@ code {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-dim);
+}
+
+/* ==================== MAX ANIMATION CHOREOGRAPHY, 3D TILT & SHEEN ==================== */
+.card-3d-tilt {
+  --rx: 0deg;
+  --ry: 0deg;
+  --tz: 0px;
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  transform-style: preserve-3d;
+  transform: perspective(900px) translate3d(0, var(--tz), 0) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.26s var(--ease-out), border-color 0.26s var(--ease-out), box-shadow 0.26s var(--ease-out);
+  will-change: transform;
+}
+
+.card-3d-tilt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(280px circle at var(--mx) var(--my), rgba(34, 211, 238, 0.14), rgba(139, 92, 246, 0.08) 45%, transparent 72%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.card-3d-tilt:hover {
+  --tz: -4px;
+  border-color: rgba(34, 211, 238, 0.45);
+  box-shadow: 0 22px 48px rgba(4, 2, 18, 0.58), 0 0 24px rgba(139, 92, 246, 0.22);
+}
+
+.card-3d-tilt:hover::after {
+  opacity: 1;
+}
+
+/* Alternating Section Entrance Choreography */
+.choreo-item {
+  transition: opacity 0.56s var(--ease-spring), transform 0.56s var(--ease-spring), filter 0.56s var(--ease-spring);
+  will-change: transform, opacity;
+}
+
+.choreo-left:not(.choreo-in) {
+  opacity: 0;
+  transform: translate3d(-28px, 0, 0);
+}
+
+.choreo-right:not(.choreo-in) {
+  opacity: 0;
+  transform: translate3d(28px, 0, 0);
+}
+
+.choreo-zoom:not(.choreo-in) {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.choreo-blur:not(.choreo-in) {
+  opacity: 0;
+  filter: blur(8px);
+  transform: translate3d(0, 14px, 0);
+}
+
+.choreo-in {
+  opacity: 1 !important;
+  filter: blur(0px) !important;
+}
+
+/* Idle Ambient Motion */
+.eyebrow,
+.bento-card .card-icon {
+  animation: idleBob 4.6s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes idleBob {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, -4px, 0); }
+}
+
+/* Diagonal Sheen Sweep on Primary / Contact Buttons */
+.btn-primary,
+.form-actions .btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-primary::after,
+.form-actions .btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 28%, rgba(255, 255, 255, 0.26) 50%, transparent 72%);
+  transform: translate3d(-120%, 0, 0);
+  animation: btnSheen 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes btnSheen {
+  0%, 62% { transform: translate3d(-120%, 0, 0); }
+  100% { transform: translate3d(120%, 0, 0); }
+}
+
+/* Spring Mood Popup Transition */
+.corner-menu {
+  transform-origin: bottom right;
+  transition: opacity 0.26s var(--ease-spring), transform 0.26s var(--ease-spring);
+}
+
+.corner-menu[hidden] {
+  display: block;
+  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.88) translate3d(0, 10px, 0);
+  pointer-events: none;
+}
+
+.corner-menu:not([hidden]) {
+  visibility: visible;
+  opacity: 1;
+  transform: scale(1) translate3d(0, 0, 0);
 }
 
 .sm-slide-settle {
@@ -3078,8 +3294,19 @@ p {
 
   .tsa-char,
   .tsa-block,
-  .sm-slide-settle {
+  .sm-slide-settle,
+  .choreo-item,
+  .aurora-band,
+  .eyebrow,
+  .bento-card .card-icon {
     transform: none !important;
     opacity: 1 !important;
+    filter: none !important;
+    animation: none !important;
+  }
+
+  #bg-particles,
+  #cursor-glow {
+    display: none !important;
   }
 }

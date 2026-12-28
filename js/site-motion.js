@@ -1,7 +1,8 @@
 /* ==========================================================================
-   Site Motion — Section-Varied 60 FPS Choreography (Vanilla JS)
-   Aurora drift, Tech Stack seeded float + scatter, 3D Note spotlight tilt,
-   Calendar/Sports slide-and-settle, and AI Gallery parallax depth.
+   Site Motion — MAX ANIMATION MODE (Single 60 FPS rAF Engine, Vanilla JS)
+   Starfield Particle Canvas, Magnetic Cursor Glow, Click Ripples,
+   Top Neon Scroll-Progress Bar, 3D Tilt + Spotlight Cards, Magnetic Buttons,
+   Alternating Section Choreography, Tech Stack Float, and Gallery Parallax.
    ========================================================================== */
 
 (() => {
@@ -9,97 +10,216 @@
 
   function initSiteMotion() {
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
     const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
 
-    // 1. Aurora Background bands (subtle ambient violet-cyan drift behind header/hero)
-    const auroraBands = Array.from(document.querySelectorAll(".aurora-band"));
-    const auroraSeeds = auroraBands.map((_, i) => ({
-      phase: i * 2.1,
-      speed: 0.22 + i * 0.08,
-      ampX: 28 + i * 10,
-      ampY: 16 + i * 6,
-    }));
+    // DOM Elements
+    const progressBar = document.querySelector("#scroll-progress");
+    const particleCanvas = document.querySelector("#bg-particles");
+    const pCtx = particleCanvas ? particleCanvas.getContext("2d") : null;
+    const cursorGlow = document.querySelector("#cursor-glow");
 
-    // 2. Tech Stack Scatter + seeded gentle idle float (no per-frame Math.random)
-    const techStage = document.querySelector("#tech-stack-stage");
-    const techChips = Array.from(document.querySelectorAll(".tech-chip")).map((el, i) => ({
-      el,
-      sx: Number(el.dataset.scatterX || 0),
-      sy: Number(el.dataset.scatterY || 0),
-      sr: Number(el.dataset.scatterR || 0),
-      // Seeded once on init
-      phase: i * 1.17 + (Math.random() * 0.6),
-      floatSpeed: 1.25 + (i % 3) * 0.28,
-      floatAmpY: 4.5 + (i % 2) * 2.0,
-      floatAmpRot: 1.8 + (i % 2) * 0.8,
-    }));
-    let isTechInView = false;
+    // 1. Seeded Starfield Particle Canvas (disabled on touch or reduced-motion)
+    let pWidth = 0;
+    let pHeight = 0;
+    let starParticles = [];
+    const enablePointerFx = !prefersReducedMotion && !isCoarsePointer;
 
-    // 3. Class Notes (staggered tilt-in + cursor-reactive spotlight border sheen)
-    const noteCards = Array.from(document.querySelectorAll(".note-card.note-3d"));
-    noteCards.forEach((card, idx) => {
-      card.style.transitionDelay = `${idx * 55}ms`;
-      if (!prefersReducedMotion) {
-        card.addEventListener("pointermove", (e) => {
+    function seedParticles() {
+      if (!particleCanvas || !pCtx || !enablePointerFx) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      pWidth = window.innerWidth;
+      pHeight = window.innerHeight;
+      particleCanvas.width = Math.floor(pWidth * dpr);
+      particleCanvas.height = Math.floor(pHeight * dpr);
+      pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const count = Math.min(54, Math.max(24, Math.floor((pWidth * pHeight) / 26000)));
+      starParticles = Array.from({ length: count }, (_, i) => ({
+        x: Math.random() * pWidth,
+        y: Math.random() * pHeight,
+        vx: (Math.random() - 0.5) * 0.42,
+        vy: (Math.random() - 0.5) * 0.42,
+        r: 1.2 + Math.random() * 1.8,
+        color: i % 2 === 0 ? "rgba(139, 92, 246, 0.72)" : "rgba(34, 211, 238, 0.72)",
+      }));
+    }
+
+    // 2. Magnetic Cursor Glow & Click Ripple Shockwaves
+    const mouse = { x: -999, y: -999, active: false };
+    const glowPos = { x: -999, y: -999 };
+
+    if (enablePointerFx) {
+      seedParticles();
+      window.addEventListener("resize", seedParticles, { passive: true });
+
+      window.addEventListener(
+        "pointermove",
+        (e) => {
           if (e.pointerType !== "mouse") return;
-          const r = card.getBoundingClientRect();
-          const px = (e.clientX - r.left) / Math.max(1, r.width);
-          const py = (e.clientY - r.top) / Math.max(1, r.height);
-          card.style.setProperty("--rx", `${((0.5 - py) * 10).toFixed(2)}deg`);
-          card.style.setProperty("--ry", `${((px - 0.5) * 10).toFixed(2)}deg`);
-          card.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
-          card.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
-        });
-        card.addEventListener("pointerleave", () => {
-          card.style.setProperty("--rx", "0deg");
-          card.style.setProperty("--ry", "0deg");
-        });
-      }
+          mouse.x = e.clientX;
+          mouse.y = e.clientY;
+          if (!mouse.active) {
+            mouse.active = true;
+            glowPos.x = e.clientX;
+            glowPos.y = e.clientY;
+            if (cursorGlow) cursorGlow.style.opacity = "1";
+          }
+        },
+        { passive: true }
+      );
+
+      document.addEventListener("pointerleave", () => {
+        mouse.active = false;
+        if (cursorGlow) cursorGlow.style.opacity = "0";
+      });
+
+      document.addEventListener("click", (e) => {
+        if (e.target.closest("#hockey-viewport")) return;
+        const ripple = document.createElement("span");
+        ripple.className = "click-ripple";
+        ripple.style.left = `${e.clientX}px`;
+        ripple.style.top = `${e.clientY}px`;
+        document.body.appendChild(ripple);
+        ripple.addEventListener("animationend", () => ripple.remove(), { once: true });
+      });
+    }
+
+    // 3. 3D Perspective Tilt (±6deg) + Cursor Spotlight on Cards
+    const tiltSelectors = [
+      ".note-card",
+      ".weather-hero-card",
+      ".mood-preview-card",
+      ".sports-card",
+      ".calendar-panel",
+      ".milestones-panel",
+      ".gallery-card",
+    ];
+
+    function attach3DTilt(el) {
+      if (el.dataset.smTilt === "1") return;
+      el.dataset.smTilt = "1";
+      el.classList.add("card-3d-tilt");
+      if (!enablePointerFx) return;
+
+      el.addEventListener("pointermove", (e) => {
+        if (e.pointerType !== "mouse") return;
+        const r = el.getBoundingClientRect();
+        const px = (e.clientX - r.left) / Math.max(1, r.width);
+        const py = (e.clientY - r.top) / Math.max(1, r.height);
+        const rx = Math.max(-6, Math.min(6, (0.5 - py) * 12));
+        const ry = Math.max(-6, Math.min(6, (px - 0.5) * 12));
+        el.style.setProperty("--rx", `${rx.toFixed(2)}deg`);
+        el.style.setProperty("--ry", `${ry.toFixed(2)}deg`);
+        el.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
+        el.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
+      });
+
+      el.addEventListener("pointerleave", () => {
+        el.style.setProperty("--rx", "0deg");
+        el.style.setProperty("--ry", "0deg");
+      });
+    }
+
+    tiltSelectors.forEach((sel) => {
+      document.querySelectorAll(sel).forEach(attach3DTilt);
     });
 
-    // 4. AI Gallery Parallax Scrolling depth on media frames
-    const gallerySection = document.querySelector("#section-gallery");
-    const galleryMediaEls = Array.from(
-      document.querySelectorAll(".gallery-card .media-frame > img, .gallery-card .media-frame > video")
-    );
-    let isGalleryInView = false;
+    // 4. Magnetic Buttons (elastic pull toward cursor)
+    if (enablePointerFx) {
+      const magSelectors = [
+        "#contact-submit",
+        "#mailto-direct",
+        "#copy-email-btn",
+        "#hockey-restart-btn",
+        "#weather-refresh",
+      ];
+      magSelectors.forEach((sel) => {
+        const btn = document.querySelector(sel);
+        if (!btn) return;
+        btn.addEventListener("pointermove", (e) => {
+          if (e.pointerType !== "mouse") return;
+          const r = btn.getBoundingClientRect();
+          const dx = (e.clientX - (r.left + r.width / 2)) * 0.24;
+          const dy = (e.clientY - (r.top + r.height / 2)) * 0.28;
+          btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+        });
+        btn.addEventListener("pointerleave", () => {
+          btn.style.transform = "";
+        });
+      });
+    }
 
-    // 5. Calendar & Sports News crisp slide-and-settle reveals via IntersectionObserver
-    const settleObserver = new IntersectionObserver(
+    // 5. Alternating Section Entrance Choreography
+    const choreoMap = [
+      ["#section-overview .bento-card", "choreo-left"],
+      ["#section-notes .note-card", "choreo-zoom"],
+      ["#section-calendar .calendar-panel, #section-calendar .milestones-panel, #section-calendar .milestone-item", "choreo-right"],
+      ["#section-gallery .gallery-card", "choreo-blur"],
+      ["#section-weather .weather-hero-card, #section-weather .mood-preview-card", "choreo-left"],
+      ["#section-sports .sports-card", "choreo-right"],
+      ["#section-contact .contact-form, #section-contact .contact-info", "choreo-zoom"],
+    ];
+
+    const choreoObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            entry.target.classList.add("sm-settled");
-            settleObserver.unobserve(entry.target);
+            entry.target.classList.add("choreo-in");
+            choreoObserver.unobserve(entry.target);
           }
         });
       },
       { threshold: 0.08 }
     );
 
-    function observeSettleTargets() {
-      const targets = document.querySelectorAll(
-        "#section-calendar .milestone-item, #section-sports .sports-card"
-      );
-      targets.forEach((el, idx) => {
-        if (el.dataset.smObserved === "1") return;
-        el.dataset.smObserved = "1";
-        el.classList.add("sm-slide-settle");
-        el.style.transitionDelay = `${Math.min((idx % 6) * 50, 220)}ms`;
-        settleObserver.observe(el);
+    function applyChoreography() {
+      choreoMap.forEach(([sel, cls]) => {
+        document.querySelectorAll(sel).forEach((el, idx) => {
+          if (el.dataset.smChoreo === "1") return;
+          el.dataset.smChoreo = "1";
+          if (prefersReducedMotion) {
+            el.classList.add("choreo-in");
+            return;
+          }
+          el.classList.add("choreo-item", cls);
+          el.style.transitionDelay = `${Math.min((idx % 6) * 55, 260)}ms`;
+          choreoObserver.observe(el);
+        });
       });
     }
-    observeSettleTargets();
+    applyChoreography();
 
-    // Re-observe Sports cards when category filter pills rebuild #sports-grid
+    // Re-apply tilt & choreography when Sports News filters rebuild cards
     const sportsGrid = document.querySelector("#sports-grid");
     if (sportsGrid && "MutationObserver" in window) {
-      new MutationObserver(() => observeSettleTargets()).observe(sportsGrid, {
-        childList: true,
-      });
+      new MutationObserver(() => {
+        document.querySelectorAll("#sports-grid .sports-card").forEach((c) => {
+          attach3DTilt(c);
+        });
+        applyChoreography();
+      }).observe(sportsGrid, { childList: true });
     }
 
-    // Track visibility of animated sections to keep idle CPU low
+    // 6. Tech Stack Scatter + seeded idle float & AI Gallery Parallax
+    const techStage = document.querySelector("#tech-stack-stage");
+    const techChips = Array.from(document.querySelectorAll(".tech-chip")).map((el, i) => ({
+      el,
+      sx: Number(el.dataset.scatterX || 0),
+      sy: Number(el.dataset.scatterY || 0),
+      sr: Number(el.dataset.scatterR || 0),
+      phase: i * 1.17 + Math.random() * 0.6,
+      floatSpeed: 1.25 + (i % 3) * 0.28,
+      floatAmpY: 4.5 + (i % 2) * 2.0,
+      floatAmpRot: 1.8 + (i % 2) * 0.8,
+    }));
+    const gallerySection = document.querySelector("#section-gallery");
+    const galleryMediaEls = Array.from(
+      document.querySelectorAll(".gallery-card .media-frame > img, .gallery-card .media-frame > video")
+    );
+    let isTechInView = false;
+    let isGalleryInView = false;
+
     if ("IntersectionObserver" in window) {
       const viewObserver = new IntersectionObserver(
         (entries) => {
@@ -114,40 +234,88 @@
       if (gallerySection) viewObserver.observe(gallerySection);
     }
 
-    // Reduced Motion: snap everything cleanly
+    function updateProgressBar() {
+      if (!progressBar) return;
+      const doc = document.documentElement;
+      const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const pct = clamp(window.scrollY / maxScroll);
+      progressBar.style.transform = `scaleX(${pct.toFixed(4)})`;
+    }
+
     if (prefersReducedMotion) {
-      auroraBands.forEach((b) => {
-        b.style.transform = "none";
-      });
-      techChips.forEach(({ el }) => {
-        el.style.transform = "none";
-      });
-      galleryMediaEls.forEach((el) => {
-        el.style.transform = "none";
-      });
+      window.addEventListener("scroll", updateProgressBar, { passive: true });
+      updateProgressBar();
       return;
     }
 
-    // Single shared 60 fps requestAnimationFrame loop
-    let rafId = null;
+    // Single Shared 60 FPS requestAnimationFrame Loop
+    let lastMs = 0;
 
     function tick(nowMs) {
-      rafId = requestAnimationFrame(tick);
+      requestAnimationFrame(tick);
+      const dt = Math.min((nowMs - lastMs) / 1000, 0.05) || 0.016;
+      lastMs = nowMs;
       const t = nowMs * 0.001;
       const vh = window.innerHeight || 800;
 
-      // A. Aurora ambient drift (top header/hero atmosphere)
-      if (window.scrollY < vh * 1.3) {
-        for (let i = 0; i < auroraBands.length; i++) {
-          const s = auroraSeeds[i];
-          const tx = Math.sin(t * s.speed + s.phase) * s.ampX;
-          const ty = Math.cos(t * s.speed * 0.8 + s.phase) * s.ampY;
-          const rot = Math.sin(t * s.speed * 0.5 + s.phase) * 3;
-          auroraBands[i].style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+      // A. Top Neon Scroll Progress Bar
+      updateProgressBar();
+
+      // B. Custom Magnetic Cursor Glow (lerp)
+      if (enablePointerFx && cursorGlow && mouse.active) {
+        const k = 1 - Math.exp(-dt * 12);
+        glowPos.x += (mouse.x - glowPos.x) * k;
+        glowPos.y += (mouse.y - glowPos.y) * k;
+        cursorGlow.style.transform = `translate3d(${glowPos.x.toFixed(1)}px, ${glowPos.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      }
+
+      // C. Animated Starfield / Particle Canvas
+      if (enablePointerFx && pCtx && starParticles.length > 0) {
+        pCtx.clearRect(0, 0, pWidth, pHeight);
+        for (let i = 0; i < starParticles.length; i++) {
+          const p = starParticles[i];
+          if (mouse.active) {
+            const dx = p.x - mouse.x;
+            const dy = p.y - mouse.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > 1 && d2 < 16900) {
+              const dist = Math.sqrt(d2);
+              const force = (130 - dist) / 130;
+              p.x += (dx / dist) * force * 1.4;
+              p.y += (dy / dist) * force * 1.4;
+            }
+          }
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x < 0) p.x = pWidth;
+          if (p.x > pWidth) p.x = 0;
+          if (p.y < 0) p.y = pHeight;
+          if (p.y > pHeight) p.y = 0;
+
+          pCtx.fillStyle = p.color;
+          pCtx.beginPath();
+          pCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          pCtx.fill();
+
+          for (let j = i + 1; j < starParticles.length; j++) {
+            const q = starParticles[j];
+            const lx = p.x - q.x;
+            const ly = p.y - q.y;
+            const ld2 = lx * lx + ly * ly;
+            if (ld2 < 15625) {
+              const alpha = (1 - Math.sqrt(ld2) / 125) * 0.22;
+              pCtx.strokeStyle = `rgba(139, 92, 246, ${alpha.toFixed(3)})`;
+              pCtx.lineWidth = 1;
+              pCtx.beginPath();
+              pCtx.moveTo(p.x, p.y);
+              pCtx.lineTo(q.x, q.y);
+              pCtx.stroke();
+            }
+          }
         }
       }
 
-      // B. Tech Stack Scatter + gentle seeded idle float
+      // D. Tech Stack Scatter + seeded idle float
       if (techStage && techChips.length > 0 && isTechInView) {
         const r = techStage.getBoundingClientRect();
         const centerOffset = (r.top + r.height / 2 - vh * 0.5) / (vh * 0.65);
@@ -166,13 +334,12 @@
         }
       }
 
-      // C. AI Gallery gentle parallax scrolling depth
+      // E. AI Gallery Parallax Scrolling
       if (gallerySection && isGalleryInView) {
         for (let i = 0; i < galleryMediaEls.length; i++) {
           const media = galleryMediaEls[i];
           const frame = media.parentElement;
           if (!frame) continue;
-          // Skip hovered cards so CSS hover zoom stays smooth
           if (frame.parentElement && frame.parentElement.matches(":hover")) {
             media.style.transform = "";
             continue;
@@ -185,7 +352,7 @@
       }
     }
 
-    rafId = requestAnimationFrame(tick);
+    requestAnimationFrame(tick);
   }
 
   if (document.readyState === "loading") {

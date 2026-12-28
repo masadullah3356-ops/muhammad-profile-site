@@ -14,11 +14,14 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body data-mood="night" data-mood-mode="auto">
+  <div id="scroll-progress" aria-hidden="true"></div>
+  <canvas id="bg-particles" aria-hidden="true"></canvas>
+  <div id="cursor-glow" aria-hidden="true"></div>
   <!-- Lightweight 60 fps Weather Mood canvas background -->
   <canvas id="mood-canvas" aria-hidden="true"></canvas>
 
   <!-- Subtle atmospheric gradient blobs (GPU-accelerated) -->
-  <div class="aurora-bg" aria-hidden="true"><span class="aurora-band aurora-1"></span><span class="aurora-band aurora-2"></span></div>
+  <div class="aurora-bg" aria-hidden="true"><span class="aurora-band aurora-1"></span><span class="aurora-band aurora-2"></span><span class="aurora-band aurora-3"></span></div>
   <div class="bg-orb orb-1" aria-hidden="true"></div>
   <div class="bg-orb orb-2" aria-hidden="true"></div>
   <div class="bg-orb orb-3" aria-hidden="true"></div>
