@@ -2746,6 +2746,56 @@
   })();
 
   /* ==================== SCROLL-SPY & SCROLL-DRIVEN 60 FPS FX ==================== */
+  /* ==================== WHOLE-SITE SKIPER31 SCROLL & 3D NOTE TILT ==================== */
+  if (!prefersReducedMotion) {
+    $$(".note-card.note-3d").forEach((card) => {
+      card.addEventListener("pointermove", (e) => {
+        if (e.pointerType !== "mouse") return;
+        const r = card.getBoundingClientRect();
+        const px = (e.clientX - r.left) / Math.max(1, r.width);
+        const py = (e.clientY - r.top) / Math.max(1, r.height);
+        const rx = ((0.5 - py) * 10).toFixed(2);
+        const ry = ((px - 0.5) * 10).toFixed(2);
+        card.style.setProperty("--rx", `${rx}deg`);
+        card.style.setProperty("--ry", `${ry}deg`);
+        card.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
+      });
+      card.addEventListener("pointerleave", () => {
+        card.style.setProperty("--rx", "0deg");
+        card.style.setProperty("--ry", "0deg");
+      });
+    });
+  }
+
+  const wholeSiteHeadings = $$(
+    ".section-heading-row h2, .section-header h2"
+  ).map((h2) => {
+    h2.classList.add("s31-head-anim");
+    const text = h2.textContent.trim();
+    h2.setAttribute("aria-label", text);
+    h2.innerHTML = "";
+    const chars = [];
+    const words = text.split(/\s+/);
+    words.forEach((word, wIdx) => {
+      const wordSpan = document.createElement("span");
+      wordSpan.className = "s31-head-word";
+      wordSpan.setAttribute("aria-hidden", "true");
+      for (const ch of word) {
+        const cSpan = document.createElement("span");
+        cSpan.className = "s31-head-char";
+        cSpan.textContent = ch;
+        wordSpan.appendChild(cSpan);
+        chars.push(cSpan);
+      }
+      h2.appendChild(wordSpan);
+      if (wIdx < words.length - 1) {
+        h2.appendChild(document.createTextNode(" "));
+      }
+    });
+    return { el: h2, chars };
+  });
+
   const techStage = $("#tech-stack-stage");
   const techChips = $$(".tech-chip");
   const s31StageV1 = $('[data-s31-block="v1"]');
@@ -2773,6 +2823,39 @@
       if (window.scrollY < 40) currentId = "overview";
       setActiveNavOnly(currentId, false);
     }
+
+    // 1B. Whole-Site Section Heading Skiper31 Convergence
+    wholeSiteHeadings.forEach(({ el, chars }) => {
+      if (chars.length === 0) return;
+      if (prefersReducedMotion) {
+        chars.forEach((ch) => {
+          ch.style.transform = "";
+          ch.style.opacity = "1";
+        });
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      const raw = (vh * 0.96 - r.top) / (vh * 0.36);
+      const t = Math.max(0, Math.min(1, raw));
+      if (t >= 0.995) {
+        chars.forEach((ch) => {
+          ch.style.transform = "translate3d(0, 0, 0) rotateX(0deg)";
+          ch.style.opacity = "1";
+        });
+        return;
+      }
+      const u = 1 - t;
+      const center = (chars.length - 1) / 2;
+      chars.forEach((ch, i) => {
+        const d = (i - center) / Math.max(1, center);
+        const tx = d * 24 * u;
+        const ty = Math.abs(d) * 10 * u;
+        const rx = d * 36 * u;
+        const op = Math.max(0.2, Math.min(1, t * 1.3));
+        ch.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotateX(${rx.toFixed(1)}deg)`;
+        ch.style.opacity = op.toFixed(3);
+      });
+    });
 
     // 2. Tech Stack Scatter animation tied to scroll progress
     if (techStage && techChips.length > 0) {

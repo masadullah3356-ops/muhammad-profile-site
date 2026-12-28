@@ -78,15 +78,6 @@
           <p class="hero-lead">
             I’m a student maker passionate about <strong>technology</strong>, clean <strong>web development</strong>, and hands-on <strong>Arduino Uno projects</strong>. This interactive site adapts its entire atmosphere to Riyadh’s live weather while running smoothly at 60 fps in pure HTML, CSS, and JavaScript.
           </p>
-          <div class="hero-cta">
-            <button class="btn btn-primary" data-nav="game" type="button">
-              <span>Play Cyber-Striker 3D</span>
-              <span aria-hidden="true">→</span>
-            </button>
-            <button class="btn btn-ghost" data-nav="notes" type="button">Class Notes</button>
-            <button class="btn btn-ghost" data-nav="calendar" type="button">Open Calendar</button>
-            <button class="btn btn-ghost" data-nav="gallery" type="button">Explore AI Gallery</button>
-          </div>
           <div class="hero-tags" aria-label="Interests">
             <span class="tag">Web Development</span>
             <span class="tag">Arduino Uno</span>
@@ -175,9 +166,9 @@
           <span class="card-icon" aria-hidden="true">📓</span>
           <div class="bento-wide-copy">
             <h3>Web Development Class Notes</h3>
-            <p>Browse and search all 26 core lessons from class—covering web architecture, HTML &amp; CSS, JavaScript, HTML5 Canvas, Three.js 3D engines, APIs, and Python Pandas leaderboards.</p>
+            <p>Browse and search the 5 core lessons from class—covering web architecture &amp; APIs, HTML &amp; responsive CSS, JS &amp; Canvas loops, Git/Vercel deployment, and specs &amp; 3D WebGL.</p>
           </div>
-          <span class="card-link">Browse All 26 Notes →</span>
+          <span class="card-link">Browse All 5 Notes →</span>
         </button>
       </div>
 
@@ -250,9 +241,9 @@
         <div>
           <span class="eyebrow small">Course Study Guide</span>
           <h2 id="notes-title">Web Development Class Notes</h2>
-          <p>All 26 foundational takeaways from my web development classes—organized by module with instant keyword search and topic filters.</p>
+          <p>The 5 essential takeaways from my web development classes—covering architecture, responsive UI, 60 fps Canvas, deployment, and 3D WebGL.</p>
         </div>
-        <span class="badge mono-num" id="notes-count-badge" aria-live="polite">Showing 26 of 26 notes</span>
+        <span class="badge mono-num" id="notes-count-badge" aria-live="polite">Showing 5 of 5 notes</span>
       </div>
 
       <div class="glass-card notes-toolbar reveal">
@@ -262,255 +253,66 @@
           <input
             type="search"
             id="notes-search"
-            placeholder="Search notes (e.g. API, index.html, canvas, localStorage, Three.js, Pandas)…"
+            placeholder="Search notes (e.g. API, index.html, canvas, Vercel, spec.md)…"
             autocomplete="off"
           />
           <button class="notes-clear-btn" id="notes-clear-btn" type="button" aria-label="Clear search" hidden>✕</button>
         </div>
 
         <div class="filter-pills" id="notes-filters" role="tablist" aria-label="Filter class notes by topic">
-          <button class="pill is-active" data-notes-filter="all" type="button">All (26)</button>
-          <button class="pill" data-notes-filter="architecture" type="button">Web Architecture</button>
-          <button class="pill" data-notes-filter="html-css" type="button">HTML, CSS &amp; Deploy</button>
-          <button class="pill" data-notes-filter="javascript" type="button">JS &amp; Browser APIs</button>
-          <button class="pill" data-notes-filter="canvas-3d" type="button">Canvas &amp; 3D Games</button>
-          <button class="pill" data-notes-filter="data-python" type="button">JSON, Python &amp; Pandas</button>
+          <button class="pill is-active" data-notes-filter="all" type="button">All (5)</button>
+          <button class="pill" data-notes-filter="architecture" type="button">Architecture</button>
+          <button class="pill" data-notes-filter="html-css" type="button">HTML &amp; CSS</button>
+          <button class="pill" data-notes-filter="canvas-js" type="button">JS &amp; Canvas</button>
+          <button class="pill" data-notes-filter="deploy" type="button">Git &amp; Deploy</button>
+          <button class="pill" data-notes-filter="specs-3d" type="button">Specs &amp; 3D</button>
         </div>
       </div>
 
       <div class="notes-grid" id="notes-grid">
-        <article class="glass-card note-card reveal" data-note-cat="architecture">
+        <article class="glass-card note-card note-3d reveal" data-note-cat="architecture">
           <div class="note-card-top">
             <span class="note-num mono-num">#01</span>
             <span class="note-topic">Web Architecture</span>
           </div>
-          <h3>The 4 Core Components of Web Apps</h3>
-          <p>Web applications consist of 4 core components: the web page/front end (what users see and click), the server (computer running code), the API (messenger carrying requests and replies), and the database (pantry storing data for later).</p>
+          <h3>4 Core Web App Components &amp; APIs</h3>
+          <p>Web apps combine 4 parts: the front end (UI in the browser), the server (running logic), the API (communication bridge for requests and JSON payloads), and the database (long-term data storage).</p>
         </article>
 
-        <article class="glass-card note-card reveal" data-note-cat="architecture">
+        <article class="glass-card note-card note-3d reveal" data-note-cat="html-css">
           <div class="note-card-top">
             <span class="note-num mono-num">#02</span>
-            <span class="note-topic">Web Architecture</span>
+            <span class="note-topic">HTML &amp; CSS</span>
           </div>
-          <h3>Role of the Front End</h3>
-          <p>Front ends render user interfaces and handle user interactions in the browser.</p>
+          <h3>HTML Structure &amp; Responsive CSS</h3>
+          <p>HTML builds page components like headings (<code>&lt;h1&gt;</code>), sections, and containers with <code>index.html</code> as the entry file, while CSS adds custom fonts, gradients, borders, shadows, and mobile/desktop layouts.</p>
         </article>
 
-        <article class="glass-card note-card reveal" data-note-cat="architecture">
+        <article class="glass-card note-card note-3d reveal" data-note-cat="canvas-js">
           <div class="note-card-top">
             <span class="note-num mono-num">#03</span>
-            <span class="note-topic">Web Architecture</span>
+            <span class="note-topic">JS &amp; Canvas</span>
           </div>
-          <h3>Role of the Server</h3>
-          <p>Servers host applications and execute application logic.</p>
+          <h3>JavaScript, HTML5 Canvas &amp; 60 FPS Loops</h3>
+          <p>JavaScript uses <code>let</code>/<code>const</code>, <code>localStorage</code>, Web Audio, and HTML5 canvas (X right, Y down) to power 60 fps collision loops, mouse-following particles, and ripple effects.</p>
         </article>
 
-        <article class="glass-card note-card reveal" data-note-cat="architecture">
+        <article class="glass-card note-card note-3d reveal" data-note-cat="deploy">
           <div class="note-card-top">
             <span class="note-num mono-num">#04</span>
-            <span class="note-topic">Web Architecture</span>
+            <span class="note-topic">Git &amp; Deployment</span>
           </div>
-          <h3>APIs as Communication Bridges</h3>
-          <p>APIs serve as communication bridges between front-end interfaces and back-end systems.</p>
+          <h3>Git, GitHub &amp; Live Static Hosting</h3>
+          <p>Git and GitHub track code changes and share repositories, while static websites deploy live to the internet in seconds via GitHub Pages and Vercel.</p>
         </article>
 
-        <article class="glass-card note-card reveal" data-note-cat="architecture">
+        <article class="glass-card note-card note-3d reveal" data-note-cat="specs-3d">
           <div class="note-card-top">
             <span class="note-num mono-num">#05</span>
-            <span class="note-topic">Web Architecture</span>
+            <span class="note-topic">Specs &amp; 3D WebGL</span>
           </div>
-          <h3>Databases &amp; Long-Term Storage</h3>
-          <p>Databases keep data safe, organized, and available for long-term retrieval.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="html-css">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#06</span>
-            <span class="note-topic">HTML Structure</span>
-          </div>
-          <h3>HTML Page Structure &amp; Entry File</h3>
-          <p>HTML builds structural page components including headings (<code>&lt;h1&gt;</code>), paragraphs, sections, containers, and boxes, with <code>index.html</code> serving as the main entry file.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="html-css">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#07</span>
-            <span class="note-topic">CSS &amp; Responsive Design</span>
-          </div>
-          <h3>CSS Styling &amp; Responsive Design</h3>
-          <p>CSS beautifies HTML web pages by applying custom fonts, color schemes, linear gradients, rounded card borders, drop shadows, and responsive layout rules for desktop, tablet, and mobile screens.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="html-css">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#08</span>
-            <span class="note-topic">Project Specification</span>
-          </div>
-          <h3>Specification Files</h3>
-          <p>Specification files (<code>spec.md</code>) outline build parameters, visual themes, color tokens, and phone view compatibility.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="canvas-3d">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#09</span>
-            <span class="note-topic">HTML5 Canvas &amp; JS</span>
-          </div>
-          <h3>Dynamic Visual Effects with JS &amp; Canvas</h3>
-          <p>Vanilla JavaScript and HTML5 canvas enable dynamic mouse-following particle animations, ripple effects, text entrance animations, and scroll effects without external downloads.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="html-css">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#10</span>
-            <span class="note-topic">Git &amp; GitHub</span>
-          </div>
-          <h3>Version Control with Git &amp; GitHub</h3>
-          <p>Git and GitHub are used for repository management, code tracking, and code sharing.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="html-css">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#11</span>
-            <span class="note-topic">Deployment</span>
-          </div>
-          <h3>Live Static Site Deployment</h3>
-          <p>Static websites can be deployed live to the internet using platforms like GitHub Pages and Vercel.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="javascript">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#12</span>
-            <span class="note-topic">JS &amp; Browser APIs</span>
-          </div>
-          <h3>Declaring Variables in JavaScript</h3>
-          <p>JavaScript variables are declared using <code>let</code> for values that change and <code>const</code> for locked constant values.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="javascript">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#13</span>
-            <span class="note-topic">JS &amp; Browser APIs</span>
-          </div>
-          <h3>JavaScript Syntax &amp; Logging</h3>
-          <p>JavaScript syntax uses curly braces to group code blocks, semicolons to terminate statements, and <code>console.log</code> for output logging.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="javascript">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#14</span>
-            <span class="note-topic">JS &amp; Browser APIs</span>
-          </div>
-          <h3>Arrays &amp; Objects vs. Python</h3>
-          <p>JavaScript arrays function like Python lists, while JavaScript objects handle key-value pairs similar to Python dictionaries.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="canvas-3d">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#15</span>
-            <span class="note-topic">Canvas &amp; 3D Games</span>
-          </div>
-          <h3>HTML5 Canvas Coordinate System</h3>
-          <p>The HTML5 canvas uses a coordinate system where X increases rightward from 0 at the left wall and Y increases downward.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="canvas-3d">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#16</span>
-            <span class="note-topic">Canvas &amp; 3D Games</span>
-          </div>
-          <h3>60 FPS Game Loops &amp; Collisions</h3>
-          <p>Continuous game loops redraw canvas shapes (e.g., 60 frames per second) and compute real-time collision dynamics.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="javascript">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#17</span>
-            <span class="note-topic">JS &amp; Browser APIs</span>
-          </div>
-          <h3>Requesting Live Data via Web APIs</h3>
-          <p>Web APIs allow JavaScript web applications to request live external data (e.g., weather or currency exchange rates) using API keys and JSON payloads.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="javascript">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#18</span>
-            <span class="note-topic">JS &amp; Browser APIs</span>
-          </div>
-          <h3>Persistent Browser Storage</h3>
-          <p>Browser local storage (<code>localStorage</code>) saves key-value string data directly in the browser cache, allowing scores, usernames, and themes to survive page refreshes.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="html-css">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#19</span>
-            <span class="note-topic">HTML Embeds</span>
-          </div>
-          <h3>Embedded Contact Forms</h3>
-          <p>Contact forms can be embedded into web pages using HTML <code>&lt;iframe&gt;</code> elements styled to match theme color palettes.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="javascript">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#20</span>
-            <span class="note-topic">JS &amp; Browser APIs</span>
-          </div>
-          <h3>Browser Audio Synthesis</h3>
-          <p>The built-in Web Audio API generates retro arcade sounds and audio synthesis directly in the browser without external audio files.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="canvas-3d">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#21</span>
-            <span class="note-topic">Canvas &amp; 3D Games</span>
-          </div>
-          <h3>3D-to-2D Perspective Projection</h3>
-          <p>3D perspective engines convert 3D coordinates (x, y, z) to 2D canvas coordinates using scale formulas (<code>scale = 320 / z</code>), creating vanishing-point tunnel depth.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="canvas-3d">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#22</span>
-            <span class="note-topic">Canvas &amp; 3D Games</span>
-          </div>
-          <h3>Three.js WebGL 3D Rendering</h3>
-          <p>Three.js WebGL engines render 3D scenes, perspective cameras, procedural highway textures, metallic PBR models, lighting, and particle starfields directly inside browser canvases.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="architecture">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#23</span>
-            <span class="note-topic">Web Architecture</span>
-          </div>
-          <h3>Full-Stack Booking Connectivity</h3>
-          <p>Front-end booking interfaces (selecting services, barbers, date/time slots) require back-end server and database connectivity to execute actual bookings.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="data-python">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#24</span>
-            <span class="note-topic">JSON Data Exchange</span>
-          </div>
-          <h3>JSON Leaderboard Data Exchange</h3>
-          <p>Leaderboard and game session histories are formatted as JSON object arrays for clean data exchange between front-end and back-end systems.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="data-python">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#25</span>
-            <span class="note-topic">Python Server &amp; CSV</span>
-          </div>
-          <h3>Local Python Server CSV Export</h3>
-          <p>Local Python servers (<code>server.py</code>) can be paired with web pages via local ports to automatically export and write game session data into CSV files.</p>
-        </article>
-
-        <article class="glass-card note-card reveal" data-note-cat="data-python">
-          <div class="note-card-top">
-            <span class="note-num mono-num">#26</span>
-            <span class="note-topic">Python &amp; Pandas</span>
-          </div>
-          <h3>Pandas Analytics &amp; HTML Leaderboards</h3>
-          <p>Game scores exported to CSV files can be imported into Python via Pandas (<code>pd.read_csv</code>), aggregated (<code>.groupby()</code>, <code>.agg()</code>), and rendered back into HTML tables (<code>.to_html()</code>) for web leaderboards.</p>
+          <h3>Project Specs &amp; Three.js 3D Engines</h3>
+          <p>Specification files (<code>spec.md</code>) define themes, color tokens, and mobile compatibility, while Three.js WebGL renders 3D scenes, lighting, and perspective math (<code>scale = 320 / z</code>).</p>
         </article>
       </div>
 
