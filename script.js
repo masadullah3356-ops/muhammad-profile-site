@@ -2746,28 +2746,7 @@
   })();
 
   /* ==================== SCROLL-SPY & SCROLL-DRIVEN 60 FPS FX ==================== */
-  /* ==================== 3D NOTE TILT & SCROLL-SPY ==================== */
-  if (!prefersReducedMotion) {
-    $$(".note-card.note-3d").forEach((card) => {
-      card.addEventListener("pointermove", (e) => {
-        if (e.pointerType !== "mouse") return;
-        const r = card.getBoundingClientRect();
-        const px = (e.clientX - r.left) / Math.max(1, r.width);
-        const py = (e.clientY - r.top) / Math.max(1, r.height);
-        const rx = ((0.5 - py) * 10).toFixed(2);
-        const ry = ((px - 0.5) * 10).toFixed(2);
-        card.style.setProperty("--rx", `${rx}deg`);
-        card.style.setProperty("--ry", `${ry}deg`);
-        card.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
-        card.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
-      });
-      card.addEventListener("pointerleave", () => {
-        card.style.setProperty("--rx", "0deg");
-        card.style.setProperty("--ry", "0deg");
-      });
-    });
-  }
-
+  /* ==================== SCROLL-SPY ==================== */
   let scrollFxRaf = null;
 
   function updateScrollEffects() {

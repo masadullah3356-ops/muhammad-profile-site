@@ -228,28 +228,7 @@
         el.style.opacity = op.toFixed(3);
       }
 
-      // C. Tech Stack Scatter
-      if (techStage && techChips.length > 0) {
-        const r = techStage.getBoundingClientRect();
-        if (r.bottom >= -60 && r.top <= vh + 60) {
-          const centerOffset = (r.top + r.height / 2 - vh * 0.5) / (vh * 0.65);
-          const scatter = Math.min(1, Math.abs(centerOffset));
-          const maxSpreadX = Math.min(window.innerWidth * 0.055, 34);
-          const maxSpreadY = 22;
-
-          techChips.forEach((chip) => {
-            const sx = Number(chip.dataset.scatterX || 0);
-            const sy = Number(chip.dataset.scatterY || 0);
-            const sr = Number(chip.dataset.scatterR || 0);
-            const tx = sx * maxSpreadX * scatter;
-            const ty = sy * maxSpreadY * scatter;
-            const rot = sr * scatter;
-            chip.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
-          });
-        }
-      }
-
-      // D. Skiper31 3-Block Showcase (BUILT BY MUHAMMAD + CharacterV2 + CharacterV3)
+      // C. Skiper31 3-Block Showcase (BUILT BY MUHAMMAD + CharacterV2 + CharacterV3)
       const getStageProgress = (el) => {
         const r = el.getBoundingClientRect();
         return clamp((vh - r.top) / Math.max(1, r.height));

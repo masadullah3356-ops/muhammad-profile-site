@@ -182,6 +182,41 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
+/* ==================== AURORA BACKGROUND (HERO & HEADER) ==================== */
+.aurora-bg {
+  position: fixed;
+  inset: -10% -10% auto -10%;
+  height: 70vh;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0.72;
+}
+
+.aurora-band {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  filter: blur(78px);
+  will-change: transform;
+}
+
+.aurora-1 {
+  width: 68vw;
+  height: 36vh;
+  top: -10%;
+  left: 6%;
+  background: radial-gradient(ellipse at center, rgba(139, 92, 246, 0.28), rgba(99, 102, 241, 0.12) 55%, transparent 78%);
+}
+
+.aurora-2 {
+  width: 58vw;
+  height: 32vh;
+  top: 2%;
+  right: 4%;
+  background: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.22), rgba(139, 92, 246, 0.1) 55%, transparent 78%);
+}
+
 /* ==================== BACKGROUND LAYERS ==================== */
 #mood-canvas {
   position: fixed;
@@ -887,6 +922,24 @@ code {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-dim);
+}
+
+.sm-slide-settle {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition: opacity 0.48s var(--ease-spring), transform 0.48s var(--ease-spring);
+  will-change: transform, opacity;
+}
+
+.sm-slide-settle.sm-settled {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.cal-day:active,
+.milestone-item:active,
+.sports-card:active {
+  transform: scale(0.97) !important;
 }
 
 .tsa-text {
@@ -3024,7 +3077,8 @@ p {
   }
 
   .tsa-char,
-  .tsa-block {
+  .tsa-block,
+  .sm-slide-settle {
     transform: none !important;
     opacity: 1 !important;
   }
