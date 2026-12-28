@@ -80,7 +80,7 @@
           </p>
           <div class="hero-cta">
             <button class="btn btn-primary" data-nav="game" type="button">
-              <span>Play 3D Neon Runner</span>
+              <span>Play Cyber-Striker 3D</span>
               <span aria-hidden="true">→</span>
             </button>
             <button class="btn btn-ghost" data-nav="notes" type="button">Class Notes</button>
@@ -111,7 +111,7 @@
               </div>
               <div>
                 <span class="stat-num" id="overview-high-score">0</span>
-                <span class="stat-label">3D High Score</span>
+                <span class="stat-label">Best Streak</span>
               </div>
               <div>
                 <span class="stat-num" id="overview-temp">--°</span>
@@ -137,10 +137,10 @@
         </button>
 
         <button class="bento-card glass-card reveal" data-nav="game" type="button">
-          <span class="card-icon" aria-hidden="true">🎮</span>
-          <h3>3D Neon Runner</h3>
-          <p>Dodge glowing obstacles in Three.js with keyboard or mobile touch controls and saved high scores.</p>
-          <span class="card-link">Launch Game →</span>
+          <span class="card-icon" aria-hidden="true">🏒</span>
+          <h3>Cyber-Striker 3D</h3>
+          <p>3D Neon Air Hockey in Three.js with sub-stepped physics, momentum smashes, spark bursts, and smart AI.</p>
+          <span class="card-link">Play Air Hockey →</span>
         </button>
 
         <button class="bento-card glass-card reveal" data-nav="gallery" type="button">
@@ -559,60 +559,76 @@
       </div>
     </section>
 
-    <!-- ==================== 3. 3D GAME ==================== -->
+    <!-- ==================== 3. 3D GAME (CYBER-STRIKER 3D AIR HOCKEY) ==================== -->
     <section class="tab-section" id="section-game" data-section="game" aria-labelledby="game-title">
       <div class="section-header reveal">
         <div>
-          <span class="eyebrow small">Three.js WebGL</span>
-          <h2 id="game-title">Neon Cyber Runner 3D</h2>
-          <p>Dodge incoming neon barriers and collect glowing energy orbs. Use <strong>Arrow keys / WASD</strong> and <strong>Space</strong> to jump, or the touch buttons on mobile.</p>
+          <span class="eyebrow small">Three.js WebGL &bull; Sub-Stepped Physics</span>
+          <h2 id="game-title">Cyber-Striker 3D</h2>
+          <p>3D Neon Air Hockey with momentum transfer, spin, spark bursts, and smart AI. First to <strong>5</strong> wins.</p>
         </div>
-        <div class="game-controls-bar">
-          <button class="btn btn-primary btn-sm" id="game-start" type="button">Start</button>
-          <button class="btn btn-ghost btn-sm" id="game-pause" type="button" disabled>Pause</button>
-          <button class="btn btn-ghost btn-sm" id="game-restart" type="button">Restart</button>
+        <div class="hockey-top-badges">
+          <span class="badge hockey-rule-badge">First to 5 Wins</span>
         </div>
       </div>
 
-      <div class="glass-card game-shell reveal">
-        <div class="game-hud" role="status" aria-live="polite">
-          <div class="hud-item">
-            <span class="hud-label">Score</span>
-            <strong class="hud-value mono-num" id="game-score">0</strong>
+      <div class="glass-card hockey-shell reveal">
+        <!-- Top HUD Bar -->
+        <div class="hockey-hud" role="status" aria-live="polite">
+          <div class="hockey-score-banner">
+            <span class="team-tag player-tag">PLAYER</span>
+            <strong class="score-num mono-num" id="hockey-player-score">0</strong>
+            <span class="score-vs">vs</span>
+            <strong class="score-num ai-num mono-num" id="hockey-ai-score">0</strong>
+            <span class="team-tag ai-tag">AI</span>
           </div>
-          <div class="hud-item">
-            <span class="hud-label">High Score</span>
-            <strong class="hud-value accent mono-num" id="game-highscore">0</strong>
-          </div>
-          <div class="hud-item">
-            <span class="hud-label">Speed</span>
-            <strong class="hud-value mono-num" id="game-speed">1.0x</strong>
-          </div>
-          <div class="hud-item">
-            <span class="hud-label">Engine / State</span>
-            <strong class="hud-value status-pill" id="game-status">Ready</strong>
-          </div>
-        </div>
 
-        <div class="game-viewport" id="game-viewport">
-          <canvas id="game-canvas" aria-label="3D Neon Runner Game Canvas"></canvas>
-          <canvas id="game-canvas-2d" class="game-canvas-fallback" aria-label="Neon Runner Fallback Canvas" hidden></canvas>
-          <span class="engine-badge" id="game-engine-badge">Loading Engine…</span>
-          <div class="game-overlay" id="game-overlay">
-            <div class="overlay-card">
-              <h3 id="overlay-title">Neon Cyber Runner</h3>
-              <p id="overlay-text">Press Start (or Space) to launch down the neon track. Dodge obstacles and grab cyan orbs for +25 bonus points.</p>
-              <button class="btn btn-primary" id="overlay-play-btn" type="button">Play Now</button>
+          <div class="hockey-stats-group">
+            <div class="hud-item">
+              <span class="hud-label">Speed</span>
+              <strong class="hud-value accent mono-num" id="hockey-speed">0 MPH</strong>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label">Streak (Best <span id="hockey-best-streak">0</span>)</span>
+              <strong class="hud-value mono-num" id="hockey-streak">0</strong>
             </div>
           </div>
         </div>
 
-        <!-- Mobile & Quick Touch Controls -->
-        <div class="touch-controls" aria-label="Touch game controls">
-          <button class="touch-btn" id="touch-left" type="button" aria-label="Move Left">◀ Left</button>
-          <button class="touch-btn touch-jump" id="touch-jump" type="button" aria-label="Jump">▲ Jump</button>
-          <button class="touch-btn" id="touch-right" type="button" aria-label="Move Right">Right ▶</button>
+        <!-- 3D Table Viewport (Strict touch/mouse tracking inside table only) -->
+        <div class="hockey-viewport" id="hockey-viewport">
+          <canvas id="hockey-canvas" aria-label="Cyber-Striker 3D Neon Air Hockey Table"></canvas>
+          <canvas id="hockey-canvas-2d" class="hockey-canvas-fallback" aria-label="Cyber-Striker 2D Neon Air Hockey Table" hidden></canvas>
+          <span class="engine-badge" id="hockey-engine-badge">Loading Engine…</span>
+          <div class="goal-flash" id="hockey-goal-flash" aria-hidden="true">GOAL!</div>
+
+          <div class="game-overlay" id="hockey-overlay">
+            <div class="overlay-card">
+              <h3 id="hockey-overlay-title">Cyber-Striker 3D</h3>
+              <p id="hockey-overlay-text">Drag mouse or finger inside your cyan half to strike. Smash fast for spin, sparks, and high-MPH shots!</p>
+              <button class="btn btn-primary" id="hockey-start-btn" type="button">Drop Puck &amp; Play</button>
+            </div>
+          </div>
         </div>
+
+        <!-- Bottom Controls Bar -->
+        <div class="hockey-controls-bar">
+          <div class="difficulty-group" role="group" aria-label="AI Difficulty">
+            <span class="controls-label">Difficulty</span>
+            <div class="filter-pills">
+              <button class="pill is-active" data-difficulty="normal" type="button">Normal</button>
+              <button class="pill" data-difficulty="pro" type="button">Pro</button>
+              <button class="pill" data-difficulty="insane" type="button">Insane</button>
+            </div>
+          </div>
+
+          <div class="hockey-action-btns">
+            <button class="btn btn-ghost btn-sm" id="hockey-sfx-btn" type="button" aria-pressed="false">🔊 SFX: On</button>
+            <button class="btn btn-primary btn-sm" id="hockey-restart-btn" type="button">↻ Restart</button>
+          </div>
+        </div>
+
+        <p class="hockey-hint">Drag mouse or touch inside your half to strike &bull; 60 FPS</p>
       </div>
     </section>
 

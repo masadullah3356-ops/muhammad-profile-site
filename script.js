@@ -82,7 +82,7 @@
 
   const STORAGE_KEYS = {
     calendar: "muhammad_calendar_events_v1",
-    highScore: "muhammad_runner_highscore_v1",
+    bestStreak: "muhammad_hockey_best_streak_v1",
     moodMode: "muhammad_weather_mood_mode_v1",
   };
 
@@ -1745,55 +1745,135 @@
     return threeLoadPromise;
   }
 
+  /* ==================== CYBER-STRIKER 3D (NEON AIR HOCKEY) ==================== */
   const gameController = (() => {
-    const LANES = [-2.5, 0, 2.5];
-    let highScore = Number(safeStorageGet(STORAGE_KEYS.highScore, 0)) || 0;
-    let score = 0;
-    let speed = 15;
-    let laneIndex = 1;
-    let playerX = 0; // smooth x in lane units (-2.5 .. 2.5)
-    let playerY = 0;
-    let velY = 0;
-    let isGrounded = true;
-    let state = "ready"; // ready | running | paused | gameover
+    // Table dimensions (world units: X = width, Z = length)
+    const HALF_W = 5.0;
+    const HALF_L = 8.0;
+    const CORNER_R = 1.15;
+    const HALF_GOAL = 1.85;
+    const PUCK_R = 0.36;
+    const STRIKER_R = 0.64;
+    const SUBSTEPS = 6;
+    const MAX_PUCK_SPEED = 32;
+    const WIN_SCORE = 5;
+
+    const DIFFICULTY_CFG = {
+      normal: { maxSpeed: 7.5, reaction: 0.12, attackBias: 0.4 },
+      pro: { maxSpeed: 12.2, reaction: 0.22, attackBias: 0.72 },
+      insane: { maxSpeed: 17.8, reaction: 0.38, attackBias: 0.95 },
+    };
+
+    let difficulty = "normal";
+    let sfxMuted = false;
+    let playerScore = 0;
+    let aiScore = 0;
+    let streak = 0;
+    let bestStreak = Number(safeStorageGet(STORAGE_KEYS.bestStreak, 0)) || 0;
+    let state = "ready"; // ready | running | goalpause | gameover
     let mode = "none"; // none | loading | 3d | 2d
     let rafId = null;
     let lastTs = 0;
-    let spawnTimer = 0;
-    let orbTimer = 0;
-    let scrollOffset = 0;
+    let isGameInView = false;
+    let goalPauseTimer = 0;
+    let shakeTime = 0;
+    let shakeIntensity = 0;
 
-    // 3D objects
-    let renderer, scene, camera, player, gridHelper1, gridHelper2;
-    const obstacles3d = [];
-    const orbs3d = [];
+    // Physics state
+    const puck = { x: 0, z: 0, vx: 0, vz: 0, spin: 0 };
+    const player = { x: 0, z: 5.8, vx: 0, vz: 0, targetX: 0, targetZ: 5.8 };
+    const ai = { x: 0, z: -6.1, vx: 0, vz: 0 };
 
-    // 2D fallback objects (shared state: lane, z, height)
-    const obstacles2d = [];
-    const orbs2d = [];
-    const canvas3d = $("#game-canvas");
-    const canvas2d = $("#game-canvas-2d");
+    // Trail & FX pools
+    const TRAIL_LEN = 18;
+    const puckTrail = [];
+    const sparks = [];
+    const shockwaves = [];
+
+    // DOM refs
+    const viewport = $("#hockey-viewport");
+    const canvas3d = $("#hockey-canvas");
+    const canvas2d = $("#hockey-canvas-2d");
     const ctx2d = canvas2d.getContext("2d");
+    const engineBadge = $("#hockey-engine-badge");
+    const overlayEl = $("#hockey-overlay");
+    const overlayTitle = $("#hockey-overlay-title");
+    const overlayText = $("#hockey-overlay-text");
+    const startBtn = $("#hockey-start-btn");
+    const restartBtn = $("#hockey-restart-btn");
+    const sfxBtn = $("#hockey-sfx-btn");
+    const goalFlashEl = $("#hockey-goal-flash");
+    const playerScoreEl = $("#hockey-player-score");
+    const aiScoreEl = $("#hockey-ai-score");
+    const speedEl = $("#hockey-speed");
+    const streakEl = $("#hockey-streak");
+    const bestStreakEl = $("#hockey-best-streak");
+    const diffBtns = $$("[data-difficulty]");
 
-    const scoreEl = $("#game-score");
-    const bestEl = $("#game-highscore");
-    const speedEl = $("#game-speed");
-    const statusEl = $("#game-status");
-    const engineBadge = $("#game-engine-badge");
-    const overlayEl = $("#game-overlay");
-    const overlayTitle = $("#overlay-title");
-    const overlayText = $("#overlay-text");
-    const overlayBtn = $("#overlay-play-btn");
-    const startBtn = $("#game-start");
-    const pauseBtn = $("#game-pause");
-    const restartBtn = $("#game-restart");
+    // Web Audio API Synthesizer
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (sfxMuted) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playSfx(type, strength = 0.5) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.connect(ctx.destination);
+
+      if (type === "wall") {
+        const osc = ctx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(520 + strength * 240, now);
+        osc.frequency.exponentialRampToValueAtTime(180, now + 0.08);
+        gain.gain.setValueAtTime(Math.min(0.18, 0.05 + strength * 0.12), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+        osc.connect(gain);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      } else if (type === "hit") {
+        const osc = ctx.createOscillator();
+        osc.type = strength > 0.65 ? "sawtooth" : "sine";
+        osc.frequency.setValueAtTime(240 + strength * 320, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.13);
+        gain.gain.setValueAtTime(Math.min(0.28, 0.09 + strength * 0.18), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } else if (type === "goal") {
+        [220, 330, 440].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.25, now + idx * 0.07 + 0.25);
+          g.gain.setValueAtTime(0.12, now + idx * 0.07);
+          g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.34);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now + idx * 0.07);
+          osc.stop(now + idx * 0.07 + 0.35);
+        });
+      }
+    }
 
     function updateEngineBadge() {
       if (mode === "3d") {
         engineBadge.textContent = "3D WebGL • Three.js";
         engineBadge.classList.remove("is-fallback");
       } else if (mode === "2d") {
-        engineBadge.textContent = "2D Perspective Fallback";
+        engineBadge.textContent = "2D Neon Fallback";
         engineBadge.classList.add("is-fallback");
       } else {
         engineBadge.textContent = "Loading Engine…";
@@ -1802,85 +1882,260 @@
     }
 
     function syncHud() {
-      scoreEl.textContent = String(Math.floor(score));
-      bestEl.textContent = String(highScore);
-      $("#overview-high-score").textContent = String(highScore);
-      speedEl.textContent = `${(speed / 15).toFixed(1)}x`;
-      statusEl.textContent =
-        state === "running"
-          ? "Playing"
-          : state === "paused"
-          ? "Paused"
-          : state === "gameover"
-          ? "Game Over"
-          : mode === "loading"
-          ? "Loading…"
-          : "Ready";
-      pauseBtn.disabled = state !== "running" && state !== "paused";
-      pauseBtn.textContent = state === "paused" ? "Resume" : "Pause";
+      playerScoreEl.textContent = String(playerScore);
+      aiScoreEl.textContent = String(aiScore);
+      streakEl.textContent = String(streak);
+      bestStreakEl.textContent = String(bestStreak);
+      const ovBest = $("#overview-high-score");
+      if (ovBest) ovBest.textContent = String(bestStreak);
+      const mph = Math.round(Math.hypot(puck.vx, puck.vz) * 3.8);
+      speedEl.textContent = `${mph} MPH`;
     }
+
+    function spawnSparks(x, z, colorHex, count = 12, speedScale = 1) {
+      if (prefersReducedMotion) return;
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (2.5 + Math.random() * 7.5) * speedScale;
+        sparks.push({
+          x,
+          z,
+          vx: Math.cos(ang) * spd,
+          vz: Math.sin(ang) * spd,
+          life: 1,
+          decay: 2.2 + Math.random() * 1.8,
+          color: colorHex,
+        });
+      }
+    }
+
+    function spawnShockwave(x, z, colorHex, maxR = 2.2) {
+      if (prefersReducedMotion) return;
+      shockwaves.push({
+        x,
+        z,
+        r: 0.35,
+        maxR,
+        life: 1,
+        color: colorHex,
+      });
+    }
+
+    function triggerShake(intensity = 0.25, duration = 0.18) {
+      if (prefersReducedMotion) return;
+      shakeIntensity = Math.max(shakeIntensity, intensity);
+      shakeTime = Math.max(shakeTime, duration);
+    }
+
+    function resetRound(serveToPlayer = true) {
+      puck.x = 0;
+      puck.z = serveToPlayer ? 1.8 : -1.8;
+      puck.vx = (Math.random() - 0.5) * 2.2;
+      puck.vz = serveToPlayer ? 2.4 : -2.4;
+      puck.spin = 0;
+      puckTrail.length = 0;
+
+      player.x = 0;
+      player.z = 5.8;
+      player.targetX = 0;
+      player.targetZ = 5.8;
+      player.vx = 0;
+      player.vz = 0;
+
+      ai.x = 0;
+      ai.z = -6.1;
+      ai.vx = 0;
+      ai.vz = 0;
+    }
+
+    // Three.js scene objects
+    let renderer, scene, camera, raycaster, tablePlane;
+    let playerMesh, aiMesh, puckMesh, trailMesh;
+    let sparkGeo, sparkMat, trailGeo, trailMat;
+    const sparkMeshes = [];
+    const ringMeshes = [];
+    const trailMeshes = [];
+    const baseCamPos = { x: 0, y: 14.2, z: 13.6 };
 
     function init3D() {
       if (!window.THREE) return false;
       try {
-        const viewport = $("#game-viewport");
         const w = Math.max(viewport.clientWidth, 300);
-        const h = Math.max(viewport.clientHeight, 260);
+        const h = Math.max(viewport.clientHeight, 300);
 
-        renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true, powerPreference: "high-performance" });
+        renderer = new THREE.WebGLRenderer({
+          canvas: canvas3d,
+          antialias: true,
+          powerPreference: "high-performance",
+        });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(w, h, false);
 
         scene = new THREE.Scene();
         scene.background = new THREE.Color(0x070417);
-        scene.fog = new THREE.FogExp2(0x0e0828, 0.022);
+        scene.fog = new THREE.FogExp2(0x09051d, 0.018);
 
-        camera = new THREE.PerspectiveCamera(62, w / h, 0.1, 140);
-        camera.position.set(0, 4.6, 8.6);
-        camera.lookAt(0, 1.1, -6);
+        camera = new THREE.PerspectiveCamera(46, w / h, 0.1, 120);
+        camera.position.set(baseCamPos.x, baseCamPos.y, baseCamPos.z);
+        camera.lookAt(0, 0, 0.3);
 
-        const amb = new THREE.AmbientLight(0xc4b5fd, 0.9);
-        scene.add(amb);
-        const dir = new THREE.DirectionalLight(0x22d3ee, 1.6);
-        dir.position.set(5, 12, 6);
-        scene.add(dir);
-        const pinkLight = new THREE.PointLight(0xf472b6, 2.2, 40);
-        pinkLight.position.set(-4, 4, -12);
-        scene.add(pinkLight);
+        raycaster = new THREE.Raycaster();
+        tablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-        gridHelper1 = new THREE.GridHelper(60, 24, 0x22d3ee, 0x7c3aed);
-        gridHelper1.position.set(0, 0, -15);
-        scene.add(gridHelper1);
+        // Lighting
+        scene.add(new THREE.AmbientLight(0xd8b4fe, 0.85));
+        const cyanLight = new THREE.PointLight(0x22d3ee, 2.4, 24);
+        cyanLight.position.set(0, 4.5, 6.5);
+        scene.add(cyanLight);
+        const magLight = new THREE.PointLight(0xf472b6, 2.4, 24);
+        magLight.position.set(0, 4.5, -6.5);
+        scene.add(magLight);
 
-        gridHelper2 = new THREE.GridHelper(60, 24, 0x22d3ee, 0x7c3aed);
-        gridHelper2.position.set(0, 0, -75);
-        scene.add(gridHelper2);
-
-        const railGeo = new THREE.BoxGeometry(0.08, 0.06, 90);
-        const railMat = new THREE.MeshBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.5 });
-        [-3.75, 3.75].forEach((x) => {
-          const rail = new THREE.Mesh(railGeo, railMat);
-          rail.position.set(x, 0.03, -30);
-          scene.add(rail);
+        // Dark Glass Table Surface
+        const surfaceGeo = new THREE.PlaneGeometry(HALF_W * 2, HALF_L * 2);
+        const surfaceMat = new THREE.MeshStandardMaterial({
+          color: 0x0b0720,
+          roughness: 0.18,
+          metalness: 0.65,
         });
+        const surface = new THREE.Mesh(surfaceGeo, surfaceMat);
+        surface.rotation.x = -Math.PI / 2;
+        scene.add(surface);
 
-        const playerGeo = new THREE.BoxGeometry(1.15, 0.9, 1.4);
-        const playerMat = new THREE.MeshStandardMaterial({
+        // Subtle Grid
+        const grid = new THREE.GridHelper(HALF_L * 2, 16, 0x8b5cf6, 0x1e1646);
+        grid.position.y = 0.01;
+        grid.scale.x = HALF_W / HALF_L;
+        scene.add(grid);
+
+        // Center Line & Circle
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.55 });
+        const centerLine = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, 0.08), lineMat);
+        centerLine.rotation.x = -Math.PI / 2;
+        centerLine.position.y = 0.02;
+        scene.add(centerLine);
+
+        const centerRing = new THREE.Mesh(
+          new THREE.RingGeometry(1.45, 1.54, 48),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
+        );
+        centerRing.rotation.x = -Math.PI / 2;
+        centerRing.position.y = 0.02;
+        scene.add(centerRing);
+
+        // Goal Creases
+        const playerCrease = new THREE.Mesh(
+          new THREE.RingGeometry(HALF_GOAL - 0.06, HALF_GOAL, 32, 1, 0, Math.PI),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+        );
+        playerCrease.rotation.x = -Math.PI / 2;
+        playerCrease.rotation.z = Math.PI;
+        playerCrease.position.set(0, 0.02, HALF_L);
+        scene.add(playerCrease);
+
+        const aiCrease = new THREE.Mesh(
+          new THREE.RingGeometry(HALF_GOAL - 0.06, HALF_GOAL, 32, 1, 0, Math.PI),
+          new THREE.MeshBasicMaterial({ color: 0xf472b6, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+        );
+        aiCrease.rotation.x = -Math.PI / 2;
+        aiCrease.position.set(0, 0.02, -HALF_L);
+        scene.add(aiCrease);
+
+        // Neon Side Rails (cyan-to-magenta gradient feel)
+        const railMatCyan = new THREE.MeshStandardMaterial({
           color: 0x22d3ee,
-          emissive: 0x0891b2,
-          emissiveIntensity: 0.85,
-          roughness: 0.2,
-          metalness: 0.7,
+          emissive: 0x06b6d4,
+          emissiveIntensity: 0.9,
         });
-        player = new THREE.Mesh(playerGeo, playerMat);
-        player.position.set(0, 0.55, 1.2);
-        scene.add(player);
+        const railMatMag = new THREE.MeshStandardMaterial({
+          color: 0xf472b6,
+          emissive: 0xdb2777,
+          emissiveIntensity: 0.9,
+        });
+        const sideWallGeo = new THREE.BoxGeometry(0.18, 0.42, HALF_L);
+        [-HALF_W - 0.09, HALF_W + 0.09].forEach((x) => {
+          const bot = new THREE.Mesh(sideWallGeo, railMatCyan);
+          bot.position.set(x, 0.21, HALF_L / 2);
+          scene.add(bot);
+          const top = new THREE.Mesh(sideWallGeo, railMatMag);
+          top.position.set(x, 0.21, -HALF_L / 2);
+          scene.add(top);
+        });
 
-        const sunGeo = new THREE.CircleGeometry(7.5, 32);
-        const sunMat = new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.35 });
-        const sun = new THREE.Mesh(sunGeo, sunMat);
-        sun.position.set(0, 6.5, -62);
-        scene.add(sun);
+        // End Goal Posts (outside goal opening)
+        const postW = HALF_W - HALF_GOAL;
+        const postGeo = new THREE.BoxGeometry(postW, 0.42, 0.18);
+        [-1, 1].forEach((side) => {
+          const cx = side * (HALF_GOAL + postW / 2);
+          const pPost = new THREE.Mesh(postGeo, railMatCyan);
+          pPost.position.set(cx, 0.21, HALF_L + 0.09);
+          scene.add(pPost);
+          const aPost = new THREE.Mesh(postGeo, railMatMag);
+          aPost.position.set(cx, 0.21, -HALF_L - 0.09);
+          scene.add(aPost);
+        });
+
+        // Player Striker (Cyan Glass)
+        playerMesh = new THREE.Group();
+        const pBase = new THREE.Mesh(
+          new THREE.CylinderGeometry(STRIKER_R, STRIKER_R, 0.24, 32),
+          new THREE.MeshStandardMaterial({
+            color: 0x22d3ee,
+            emissive: 0x0891b2,
+            emissiveIntensity: 0.95,
+            roughness: 0.15,
+            metalness: 0.6,
+          })
+        );
+        pBase.position.y = 0.12;
+        const pKnob = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.28, 0.36, 24),
+          new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x22d3ee, emissiveIntensity: 0.5 })
+        );
+        pKnob.position.y = 0.36;
+        playerMesh.add(pBase, pKnob);
+        scene.add(playerMesh);
+
+        // AI Striker (Pink / Magenta)
+        aiMesh = new THREE.Group();
+        const aBase = new THREE.Mesh(
+          new THREE.CylinderGeometry(STRIKER_R, STRIKER_R, 0.24, 32),
+          new THREE.MeshStandardMaterial({
+            color: 0xf472b6,
+            emissive: 0xdb2777,
+            emissiveIntensity: 0.95,
+            roughness: 0.15,
+            metalness: 0.6,
+          })
+        );
+        aBase.position.y = 0.12;
+        const aKnob = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.28, 0.36, 24),
+          new THREE.MeshStandardMaterial({ color: 0xfce7f3, emissive: 0xf472b6, emissiveIntensity: 0.5 })
+        );
+        aKnob.position.y = 0.36;
+        aiMesh.add(aBase, aKnob);
+        scene.add(aiMesh);
+
+        // Electric Cyan Puck
+        puckMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(PUCK_R, PUCK_R, 0.18, 28),
+          new THREE.MeshStandardMaterial({
+            color: 0x67e8f9,
+            emissive: 0x22d3ee,
+            emissiveIntensity: 1.25,
+            roughness: 0.12,
+            metalness: 0.5,
+          })
+        );
+        puckMesh.position.y = 0.09;
+        scene.add(puckMesh);
+
+        // Trail & Spark geometry helpers
+        sparkGeo = new THREE.SphereGeometry(0.08, 8, 8);
+        sparkMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
+        trailGeo = new THREE.CylinderGeometry(PUCK_R * 0.78, PUCK_R * 0.78, 0.06, 20);
+        trailMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.45 });
 
         canvas3d.hidden = false;
         canvas2d.hidden = true;
@@ -1888,7 +2143,6 @@
         updateEngineBadge();
         return true;
       } catch {
-        // WebGL disabled or unavailable
         return false;
       }
     }
@@ -1907,30 +2161,21 @@
       if (mode === "loading") return false;
       mode = "loading";
       updateEngineBadge();
-      syncHud();
 
       const lib = await ensureThree();
       if (lib && init3D()) {
-        overlayTitle.textContent = "Neon Cyber Runner 3D";
-        overlayText.textContent = "Press Start (or Space) to launch down the 3D neon track. Dodge obstacles and grab cyan orbs for +25 bonus points.";
-        overlayBtn.style.display = "inline-flex";
         syncHud();
         return true;
       }
-
       init2D();
-      overlayTitle.textContent = "Neon Cyber Runner";
-      overlayText.textContent = "3D WebGL wasn’t available, so the smooth 2D perspective fallback runner is ready! Dodge obstacles and grab cyan orbs (+25).";
-      overlayBtn.style.display = "inline-flex";
       syncHud();
       return true;
     }
 
     function handleResize() {
-      const viewport = $("#game-viewport");
       if (!viewport) return;
       const w = Math.max(viewport.clientWidth, 300);
-      const h = Math.max(viewport.clientHeight, 260);
+      const h = Math.max(viewport.clientHeight, 300);
       if (mode === "3d" && renderer && camera) {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
@@ -1945,73 +2190,69 @@
 
     window.addEventListener("resize", handleResize);
 
-    function clearEntities() {
-      if (scene) {
-        while (obstacles3d.length) scene.remove(obstacles3d.pop());
-        while (orbs3d.length) scene.remove(orbs3d.pop());
-      }
-      obstacles2d.length = 0;
-      orbs2d.length = 0;
-    }
+    // Strictly map pointer inside #hockey-viewport to table XZ coordinates
+    function updatePlayerTargetFromPointer(clientX, clientY) {
+      const rect = viewport.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
 
-    function spawnObstacle() {
-      const lane = Math.floor(Math.random() * 3);
-      const h = 1.25 + Math.random() * 0.75;
-      if (mode === "3d" && scene) {
-        const geo = new THREE.BoxGeometry(1.35, h, 1.2);
-        const mat = new THREE.MeshStandardMaterial({
-          color: 0xf43f5e,
-          emissive: 0xbe123c,
-          emissiveIntensity: 0.85,
-          roughness: 0.25,
-          metalness: 0.4,
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.set(LANES[lane], h / 2, -62);
-        mesh.userData = { lane, height: h };
-        scene.add(mesh);
-        obstacles3d.push(mesh);
+      let wx = 0;
+      let wz = 5.8;
+
+      if (mode === "3d" && camera && raycaster && window.THREE) {
+        const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+        const hit = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(tablePlane, hit)) {
+          wx = hit.x;
+          wz = hit.z;
+        }
       } else {
-        obstacles2d.push({ lane, x: LANES[lane], z: 62, height: h });
+        const nx = (clientX - rect.left) / rect.width;
+        const ny = (clientY - rect.top) / rect.height;
+        wx = (nx - 0.5) * (HALF_W * 2);
+        wz = (ny - 0.5) * (HALF_L * 2);
       }
+
+      // Clamp strictly within player's bottom half
+      player.targetX = Math.max(-HALF_W + STRIKER_R, Math.min(HALF_W - STRIKER_R, wx));
+      player.targetZ = Math.max(STRIKER_R + 0.08, Math.min(HALF_L - STRIKER_R, wz));
     }
 
-    function spawnOrb() {
-      const lane = Math.floor(Math.random() * 3);
-      if (mode === "3d" && scene) {
-        const geo = new THREE.OctahedronGeometry(0.45, 0);
-        const mat = new THREE.MeshStandardMaterial({
-          color: 0x67e8f9,
-          emissive: 0x22d3ee,
-          emissiveIntensity: 1.0,
-        });
-        const orb = new THREE.Mesh(geo, mat);
-        orb.position.set(LANES[lane], 1.15, -62);
-        scene.add(orb);
-        orbs3d.push(orb);
-      } else {
-        orbs2d.push({ lane, x: LANES[lane], z: 62, y: 1.15, spin: 0 });
+    let pointerActive = false;
+    viewport.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("#hockey-overlay button")) return;
+      pointerActive = true;
+      try {
+        viewport.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
       }
-    }
+      updatePlayerTargetFromPointer(e.clientX, e.clientY);
+      if (state === "ready") startMatch();
+    });
 
-    async function startGame() {
-      if (mode === "none" || mode === "loading") {
-        await ensureEngine();
+    viewport.addEventListener("pointermove", (e) => {
+      if (!pointerActive && e.pointerType !== "mouse") return;
+      updatePlayerTargetFromPointer(e.clientX, e.clientY);
+    });
+
+    const endViewportPointer = (e) => {
+      pointerActive = false;
+      try {
+        if (e.pointerId !== undefined) viewport.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
       }
-      clearEntities();
-      score = 0;
-      speed = 15;
-      laneIndex = 1;
-      playerX = 0;
-      playerY = 0;
-      velY = 0;
-      isGrounded = true;
-      spawnTimer = 0.6;
-      orbTimer = 1.4;
-      if (player) {
-        player.position.set(0, 0.55, 1.2);
-        player.rotation.set(0, 0, 0);
-      }
+    };
+    viewport.addEventListener("pointerup", endViewportPointer);
+    viewport.addEventListener("pointercancel", endViewportPointer);
+
+    function startMatch() {
+      playerScore = 0;
+      aiScore = 0;
+      streak = 0;
+      resetRound(true);
       state = "running";
       overlayEl.classList.add("is-hidden");
       lastTs = performance.now();
@@ -2019,184 +2260,428 @@
       if (!rafId) rafId = requestAnimationFrame(loop);
     }
 
-    function togglePause() {
-      if (state === "running") {
-        state = "paused";
-        overlayTitle.textContent = "Paused";
-        overlayText.textContent = "Take a breather! Press Resume or P to jump back in.";
-        overlayBtn.textContent = "Resume";
-        overlayEl.classList.remove("is-hidden");
-        syncHud();
-      } else if (state === "paused") {
-        state = "running";
-        overlayEl.classList.add("is-hidden");
-        lastTs = performance.now();
-        syncHud();
-      }
-    }
+    function handleGoalScored(scorer) {
+      playSfx("goal", 1);
+      triggerShake(0.45, 0.28);
+      goalFlashEl.textContent = scorer === "player" ? "PLAYER GOAL!" : "AI GOAL!";
+      goalFlashEl.classList.add("is-showing");
+      setTimeout(() => goalFlashEl.classList.remove("is-showing"), 650);
 
-    function gameOver() {
-      state = "gameover";
-      const finalScore = Math.floor(score);
-      if (finalScore > highScore) {
-        highScore = finalScore;
-        safeStorageSet(STORAGE_KEYS.highScore, highScore);
+      if (scorer === "player") {
+        playerScore++;
+        streak++;
+        if (streak > bestStreak) {
+          bestStreak = streak;
+          safeStorageSet(STORAGE_KEYS.bestStreak, bestStreak);
+        }
+        spawnShockwave(0, -HALF_L, "#22d3ee", 4.5);
+        spawnSparks(puck.x, -HALF_L, "#22d3ee", 22, 1.3);
+      } else {
+        aiScore++;
+        streak = 0;
+        spawnShockwave(0, HALF_L, "#f472b6", 4.5);
+        spawnSparks(puck.x, HALF_L, "#f472b6", 22, 1.3);
       }
-      overlayTitle.textContent = "Crash! Game Over";
-      overlayText.textContent = `Final score: ${finalScore}  •  High score: ${highScore}`;
-      overlayBtn.textContent = "Play Again";
-      overlayEl.classList.remove("is-hidden");
+
       syncHud();
-    }
 
-    function moveLane(dir) {
-      if (state !== "running") return;
-      laneIndex = Math.max(0, Math.min(2, laneIndex + dir));
-    }
-
-    function jump() {
-      if (state === "ready" || state === "gameover") {
-        startGame();
-        return;
+      if (playerScore >= WIN_SCORE || aiScore >= WIN_SCORE) {
+        state = "gameover";
+        const won = playerScore >= WIN_SCORE;
+        overlayTitle.textContent = won ? "Victory! You Dominated" : "AI Wins This Round";
+        overlayText.textContent = `Final Score: ${playerScore} – ${aiScore} • Best Streak: ${bestStreak}`;
+        startBtn.textContent = "Play Again";
+        overlayEl.classList.remove("is-hidden");
+      } else {
+        state = "goalpause";
+        goalPauseTimer = 0.85;
+        resetRound(scorer === "ai");
       }
-      if (state !== "running" || !isGrounded) return;
-      velY = 12.2;
-      isGrounded = false;
+    }
+
+    function resolveStrikerCollision(striker, colorHex) {
+      const dx = puck.x - striker.x;
+      const dz = puck.z - striker.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = PUCK_R + STRIKER_R;
+      if (dist >= minDist || dist === 0) return;
+
+      const nx = dx / dist;
+      const nz = dz / dist;
+      const overlap = minDist - dist;
+      puck.x += nx * (overlap + 0.01);
+      puck.z += nz * (overlap + 0.01);
+
+      const relVx = puck.vx - striker.vx;
+      const relVz = puck.vz - striker.vz;
+      const velAlongNormal = relVx * nx + relVz * nz;
+
+      if (velAlongNormal < 0) {
+        const restitution = 1.06;
+        puck.vx -= (1 + restitution) * velAlongNormal * nx;
+        puck.vz -= (1 + restitution) * velAlongNormal * nz;
+
+        // Tangential spin transfer
+        const tangentVel = striker.vx * -nz + striker.vz * nx;
+        puck.spin = Math.max(-2.4, Math.min(2.4, puck.spin + tangentVel * 0.14));
+
+        const spd = Math.hypot(puck.vx, puck.vz);
+        if (spd > MAX_PUCK_SPEED) {
+          puck.vx = (puck.vx / spd) * MAX_PUCK_SPEED;
+          puck.vz = (puck.vz / spd) * MAX_PUCK_SPEED;
+        }
+
+        const impactNorm = Math.min(1, Math.abs(velAlongNormal) / 22);
+        playSfx("hit", impactNorm);
+        spawnSparks(puck.x - nx * PUCK_R, puck.z - nz * PUCK_R, colorHex, 10 + Math.round(impactNorm * 10), 0.8 + impactNorm * 0.7);
+        spawnShockwave(puck.x, puck.z, colorHex, 1.5 + impactNorm * 1.4);
+        if (impactNorm > 0.55) triggerShake(0.18 * impactNorm, 0.12);
+      }
+    }
+
+    function stepPhysics(dt) {
+      // Smoothly move player striker toward clamped target & measure velocity
+      const prevPx = player.x;
+      const prevPz = player.z;
+      const follow = Math.min(1, dt * 26);
+      player.x += (player.targetX - player.x) * follow;
+      player.z += (player.targetZ - player.z) * follow;
+      player.vx = (player.x - prevPx) / Math.max(dt, 0.001);
+      player.vz = (player.z - prevPz) / Math.max(dt, 0.001);
+
+      // Smart AI movement (tracks, defends, clears corners without getting stuck)
+      const cfg = DIFFICULTY_CFG[difficulty] || DIFFICULTY_CFG.normal;
+      let aiTargetX = 0;
+      let aiTargetZ = -6.2;
+
+      if (puck.z < 0.4) {
+        // Puck in AI half: attack or clear corners cleanly
+        const inCorner = Math.abs(puck.x) > 3.2 && puck.z < -5.6;
+        if (inCorner) {
+          aiTargetX = puck.x - Math.sign(puck.x) * 0.55;
+          aiTargetZ = Math.max(-HALF_L + STRIKER_R + 0.1, puck.z - 0.6);
+        } else {
+          aiTargetX = puck.x + puck.vx * cfg.reaction * 0.45;
+          aiTargetZ = Math.min(-STRIKER_R - 0.15, puck.z - (1 - cfg.attackBias) * 1.1);
+        }
+      } else if (puck.vz < -1.5) {
+        // Incoming shot: intercept along predicted X
+        const tToGoal = Math.abs((-5.8 - puck.z) / puck.vz);
+        aiTargetX = puck.x + puck.vx * Math.min(tToGoal, 0.6) * cfg.reaction * 2.6;
+        aiTargetZ = -6.2;
+      }
+
+      aiTargetX = Math.max(-HALF_W + STRIKER_R, Math.min(HALF_W - STRIKER_R, aiTargetX));
+      aiTargetZ = Math.max(-HALF_L + STRIKER_R, Math.min(-STRIKER_R - 0.1, aiTargetZ));
+
+      const adx = aiTargetX - ai.x;
+      const adz = aiTargetZ - ai.z;
+      const adist = Math.hypot(adx, adz);
+      const prevAx = ai.x;
+      const prevAz = ai.z;
+      if (adist > 0.001) {
+        const stepDist = Math.min(adist, cfg.maxSpeed * dt);
+        ai.x += (adx / adist) * stepDist;
+        ai.z += (adz / adist) * stepDist;
+      }
+      ai.vx = (ai.x - prevAx) / Math.max(dt, 0.001);
+      ai.vz = (ai.z - prevAz) / Math.max(dt, 0.001);
+
+      // Sub-stepped puck physics (prevents tunneling at extreme speeds)
+      const subDt = dt / SUBSTEPS;
+      for (let s = 0; s < SUBSTEPS; s++) {
+        // Magnus spin curve + subtle air table friction
+        const spinFx = -puck.vz * puck.spin * 0.25;
+        const spinFz = puck.vx * puck.spin * 0.25;
+        puck.vx += spinFx * subDt;
+        puck.vz += spinFz * subDt;
+        puck.spin *= Math.pow(0.75, subDt);
+
+        const drag = Math.pow(0.985, subDt * 60);
+        puck.vx *= drag;
+        puck.vz *= drag;
+
+        puck.x += puck.vx * subDt;
+        puck.z += puck.vz * subDt;
+
+        // Curved corner collisions
+        const innerX = HALF_W - CORNER_R;
+        const innerZ = HALF_L - CORNER_R;
+        if (Math.abs(puck.x) > innerX && Math.abs(puck.z) > innerZ) {
+          const cx = Math.sign(puck.x) * innerX;
+          const cz = Math.sign(puck.z) * innerZ;
+          const cdx = puck.x - cx;
+          const cdz = puck.z - cz;
+          const cdist = Math.hypot(cdx, cdz);
+          const maxR = CORNER_R - PUCK_R;
+          if (cdist > maxR && cdist > 0) {
+            const nx = -cdx / cdist;
+            const nz = -cdz / cdist;
+            puck.x = cx - nx * maxR;
+            puck.z = cz - nz * maxR;
+            const vn = puck.vx * nx + puck.vz * nz;
+            if (vn < 0) {
+              puck.vx -= 1.94 * vn * nx;
+              puck.vz -= 1.94 * vn * nz;
+              if (s === 0) {
+                playSfx("wall", Math.min(1, Math.abs(vn) / 18));
+                spawnSparks(puck.x, puck.z, "#a78bfa", 7, 0.7);
+              }
+            }
+          }
+        } else {
+          // Side walls
+          if (puck.x < -HALF_W + PUCK_R) {
+            puck.x = -HALF_W + PUCK_R;
+            puck.vx = Math.abs(puck.vx) * 0.96;
+            playSfx("wall", Math.min(1, Math.abs(puck.vx) / 18));
+            spawnSparks(puck.x, puck.z, "#22d3ee", 7, 0.7);
+          } else if (puck.x > HALF_W - PUCK_R) {
+            puck.x = HALF_W - PUCK_R;
+            puck.vx = -Math.abs(puck.vx) * 0.96;
+            playSfx("wall", Math.min(1, Math.abs(puck.vx) / 18));
+            spawnSparks(puck.x, puck.z, "#22d3ee", 7, 0.7);
+          }
+
+          // Top & bottom walls outside goal opening
+          const inGoalX = Math.abs(puck.x) < HALF_GOAL - PUCK_R * 0.25;
+          if (!inGoalX) {
+            if (puck.z < -HALF_L + PUCK_R) {
+              puck.z = -HALF_L + PUCK_R;
+              puck.vz = Math.abs(puck.vz) * 0.96;
+              playSfx("wall", Math.min(1, Math.abs(puck.vz) / 18));
+              spawnSparks(puck.x, puck.z, "#f472b6", 7, 0.7);
+            } else if (puck.z > HALF_L - PUCK_R) {
+              puck.z = HALF_L - PUCK_R;
+              puck.vz = -Math.abs(puck.vz) * 0.96;
+              playSfx("wall", Math.min(1, Math.abs(puck.vz) / 18));
+              spawnSparks(puck.x, puck.z, "#22d3ee", 7, 0.7);
+            }
+          } else {
+            // Goal check
+            if (puck.z < -HALF_L - PUCK_R * 0.4) {
+              handleGoalScored("player");
+              return;
+            }
+            if (puck.z > HALF_L + PUCK_R * 0.4) {
+              handleGoalScored("ai");
+              return;
+            }
+          }
+        }
+
+        resolveStrikerCollision(player, "#22d3ee");
+        resolveStrikerCollision(ai, "#f472b6");
+      }
+
+      // Record trail
+      puckTrail.unshift({ x: puck.x, z: puck.z });
+      if (puckTrail.length > TRAIL_LEN) puckTrail.pop();
+    }
+
+    function updateFx(dt) {
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const sp = sparks[i];
+        sp.x += sp.vx * dt;
+        sp.z += sp.vz * dt;
+        sp.life -= sp.decay * dt;
+        if (sp.life <= 0) sparks.splice(i, 1);
+      }
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 9);
+        sw.life -= dt * 2.6;
+        if (sw.life <= 0) shockwaves.splice(i, 1);
+      }
+      if (shakeTime > 0) {
+        shakeTime = Math.max(0, shakeTime - dt);
+        if (shakeTime === 0) shakeIntensity = 0;
+      }
+    }
+
+    function render3D() {
+      if (!renderer || !scene || !camera) return;
+      playerMesh.position.set(player.x, 0, player.z);
+      aiMesh.position.set(ai.x, 0, ai.z);
+      puckMesh.position.set(puck.x, 0.09, puck.z);
+
+      // Camera micro-shake
+      if (shakeTime > 0 && !prefersReducedMotion) {
+        camera.position.set(
+          baseCamPos.x + (Math.random() - 0.5) * shakeIntensity,
+          baseCamPos.y + (Math.random() - 0.5) * shakeIntensity * 0.6,
+          baseCamPos.z + (Math.random() - 0.5) * shakeIntensity
+        );
+      } else {
+        camera.position.set(baseCamPos.x, baseCamPos.y, baseCamPos.z);
+      }
+
+      // Sync speed-scaled 3D puck ribbon trail
+      const spdNorm = Math.min(1, Math.hypot(puck.vx, puck.vz) / 22);
+      const activeTrailCount = Math.max(3, Math.round(puckTrail.length * (0.35 + spdNorm * 0.65)));
+      while (trailMeshes.length < TRAIL_LEN) {
+        const tm = new THREE.Mesh(trailGeo, trailMat.clone());
+        scene.add(tm);
+        trailMeshes.push(tm);
+      }
+      trailMeshes.forEach((tm, i) => {
+        const pt = puckTrail[i];
+        if (!pt || i >= activeTrailCount) {
+          tm.visible = false;
+          return;
+        }
+        const fade = 1 - i / activeTrailCount;
+        tm.visible = true;
+        tm.position.set(pt.x, 0.04, pt.z);
+        tm.scale.set(fade * (0.8 + spdNorm * 0.3), 1, fade * (0.8 + spdNorm * 0.3));
+        tm.material.opacity = fade * (0.25 + spdNorm * 0.4);
+      });
+
+      // Sync spark meshes
+      while (sparkMeshes.length < sparks.length) {
+        const m = new THREE.Mesh(sparkGeo, sparkMat.clone());
+        scene.add(m);
+        sparkMeshes.push(m);
+      }
+      sparkMeshes.forEach((m, i) => {
+        const sp = sparks[i];
+        if (!sp) {
+          m.visible = false;
+          return;
+        }
+        m.visible = true;
+        m.position.set(sp.x, 0.14, sp.z);
+        m.scale.setScalar(Math.max(0.05, sp.life));
+        m.material.color.set(sp.color);
+      });
+
+      // Sync shockwave rings
+      while (ringMeshes.length < shockwaves.length) {
+        const r = new THREE.Mesh(
+          new THREE.RingGeometry(0.9, 1.0, 32),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+        );
+        r.rotation.x = -Math.PI / 2;
+        r.position.y = 0.03;
+        scene.add(r);
+        ringMeshes.push(r);
+      }
+      ringMeshes.forEach((m, i) => {
+        const sw = shockwaves[i];
+        if (!sw) {
+          m.visible = false;
+          return;
+        }
+        m.visible = true;
+        m.position.set(sw.x, 0.03, sw.z);
+        m.scale.setScalar(sw.r);
+        m.material.color.set(sw.color);
+        m.material.opacity = Math.max(0, sw.life * 0.75);
+      });
+
+      renderer.render(scene, camera);
     }
 
     function render2D() {
       const w = canvas2d.clientWidth || 640;
-      const h = canvas2d.clientHeight || 380;
-      const horizonY = h * 0.42;
-      const vpX = w * 0.5;
-      const fov = h * 0.85;
+      const h = canvas2d.clientHeight || 420;
+      ctx2d.clearRect(0, 0, w, h);
 
-      // Sky gradient
-      const sky = ctx2d.createLinearGradient(0, 0, 0, horizonY);
-      sky.addColorStop(0, "#070417");
-      sky.addColorStop(0.65, "#1d0f4a");
-      sky.addColorStop(1, "#4c1d95");
-      ctx2d.fillStyle = sky;
-      ctx2d.fillRect(0, 0, w, horizonY);
-
-      // Synthwave sun
-      const sunR = Math.min(w, h) * 0.16;
-      const sunGrad = ctx2d.createLinearGradient(vpX, horizonY - sunR, vpX, horizonY + sunR * 0.4);
-      sunGrad.addColorStop(0, "#f472b6");
-      sunGrad.addColorStop(0.55, "#a855f7");
-      sunGrad.addColorStop(1, "#22d3ee");
-      ctx2d.fillStyle = sunGrad;
-      ctx2d.beginPath();
-      ctx2d.arc(vpX, horizonY - sunR * 0.15, sunR, Math.PI, 0, false);
-      ctx2d.closePath();
-      ctx2d.fill();
-
-      // Ground plane
-      const ground = ctx2d.createLinearGradient(0, horizonY, 0, h);
-      ground.addColorStop(0, "#1c1042");
-      ground.addColorStop(1, "#05030e");
-      ctx2d.fillStyle = ground;
-      ctx2d.fillRect(0, horizonY, w, h - horizonY);
-
-      const project = (worldX, worldY, distZ) => {
-        const z = Math.max(distZ, 1.2);
-        const scale = fov / (z + 6);
-        return {
-          x: vpX + worldX * scale * 0.9,
-          y: horizonY + (3.8 - worldY) * scale * 0.9,
-          scale,
-        };
-      };
-
-      // Perspective lane lines
-      ctx2d.strokeStyle = "rgba(167, 139, 250, 0.55)";
-      ctx2d.lineWidth = 1.6;
-      [-3.75, -1.25, 1.25, 3.75].forEach((lx) => {
-        const p1 = project(lx, 0, 62);
-        const p2 = project(lx, 0, 0);
-        ctx2d.beginPath();
-        ctx2d.moveTo(p1.x, p1.y);
-        ctx2d.lineTo(p2.x, p2.y);
-        ctx2d.stroke();
-      });
-
-      // Moving horizontal grid bars
-      ctx2d.strokeStyle = "rgba(34, 211, 238, 0.35)";
-      ctx2d.lineWidth = 1.3;
-      const step = 4;
-      for (let z = 0; z < 64; z += step) {
-        const gz = z + (step - (scrollOffset % step));
-        const l = project(-3.75, 0, gz);
-        const r = project(3.75, 0, gz);
-        ctx2d.beginPath();
-        ctx2d.moveTo(l.x, l.y);
-        ctx2d.lineTo(r.x, r.y);
-        ctx2d.stroke();
-      }
-
-      // Horizon neon line
-      ctx2d.strokeStyle = "#22d3ee";
-      ctx2d.lineWidth = 2.4;
-      ctx2d.beginPath();
-      ctx2d.moveTo(0, horizonY);
-      ctx2d.lineTo(w, horizonY);
-      ctx2d.stroke();
-
-      // Draw far-to-near entities
-      const drawables = [];
-      obstacles2d.forEach((ob) => drawables.push({ kind: "ob", z: ob.z, item: ob }));
-      orbs2d.forEach((orb) => drawables.push({ kind: "orb", z: orb.z, item: orb }));
-      drawables.sort((a, b) => b.z - a.z);
-
-      for (const d of drawables) {
-        if (d.kind === "ob") {
-          const ob = d.item;
-          const base = project(ob.x, 0, ob.z);
-          const top = project(ob.x, ob.height, ob.z);
-          const bw = Math.max(8, 1.35 * base.scale * 0.9);
-          const bh = Math.max(8, base.y - top.y);
-          ctx2d.fillStyle = "rgba(244, 63, 94, 0.88)";
-          ctx2d.strokeStyle = "#fecdd3";
-          ctx2d.lineWidth = 1.8;
-          ctx2d.fillRect(base.x - bw / 2, top.y, bw, bh);
-          ctx2d.strokeRect(base.x - bw / 2, top.y, bw, bh);
-        } else {
-          const orb = d.item;
-          const p = project(orb.x, orb.y, orb.z);
-          const r = Math.max(5, 0.48 * p.scale * 0.9);
-          ctx2d.fillStyle = "#67e8f9";
-          ctx2d.strokeStyle = "#cffafe";
-          ctx2d.lineWidth = 2;
-          ctx2d.beginPath();
-          ctx2d.arc(p.x, p.y, r, 0, Math.PI * 2);
-          ctx2d.fill();
-          ctx2d.stroke();
-        }
-      }
-
-      // Draw player hover craft
-      const pb = project(playerX, playerY, 0.8);
-      const pw = Math.max(24, 1.25 * pb.scale * 0.9);
-      const ph = Math.max(18, 0.85 * pb.scale * 0.9);
-      // Ground shadow
-      const sh = project(playerX, 0, 0.8);
-      ctx2d.fillStyle = "rgba(34, 211, 238, 0.25)";
-      ctx2d.beginPath();
-      ctx2d.ellipse(sh.x, sh.y + 4, pw * 0.55, 8, 0, 0, Math.PI * 2);
-      ctx2d.fill();
+      const pad = 16;
+      const scale = Math.min((w - pad * 2) / (HALF_W * 2), (h - pad * 2) / (HALF_L * 2));
+      const ox = w / 2;
+      const oy = h / 2;
+      const toX = (x) => ox + x * scale;
+      const toY = (z) => oy + z * scale;
 
       ctx2d.save();
-      ctx2d.translate(pb.x, pb.y - ph * 0.5);
-      ctx2d.rotate(-(LANES[laneIndex] - playerX) * 0.08);
-      ctx2d.fillStyle = "#22d3ee";
-      ctx2d.strokeStyle = "#e0f2fe";
+      if (shakeTime > 0 && !prefersReducedMotion) {
+        ctx2d.translate((Math.random() - 0.5) * shakeIntensity * 24, (Math.random() - 0.5) * shakeIntensity * 24);
+      }
+
+      // Table frame
+      const tw = HALF_W * 2 * scale;
+      const th = HALF_L * 2 * scale;
+      const cr = CORNER_R * scale;
+      ctx2d.fillStyle = "#0b0720";
+      ctx2d.strokeStyle = "#8b5cf6";
+      ctx2d.lineWidth = 3;
+      ctx2d.beginPath();
+      ctx2d.roundRect(ox - tw / 2, oy - th / 2, tw, th, cr);
+      ctx2d.fill();
+      ctx2d.stroke();
+
+      // Center line & circle
+      ctx2d.strokeStyle = "rgba(139, 92, 246, 0.5)";
       ctx2d.lineWidth = 2;
-      ctx2d.fillRect(-pw / 2, -ph / 2, pw, ph);
-      ctx2d.strokeRect(-pw / 2, -ph / 2, pw, ph);
+      ctx2d.beginPath();
+      ctx2d.moveTo(ox - tw / 2, oy);
+      ctx2d.lineTo(ox + tw / 2, oy);
+      ctx2d.stroke();
+      ctx2d.beginPath();
+      ctx2d.arc(ox, oy, 1.5 * scale, 0, Math.PI * 2);
+      ctx2d.stroke();
+
+      // Goal openings
+      ctx2d.lineWidth = 4;
+      ctx2d.strokeStyle = "#f472b6";
+      ctx2d.beginPath();
+      ctx2d.moveTo(toX(-HALF_GOAL), toY(-HALF_L));
+      ctx2d.lineTo(toX(HALF_GOAL), toY(-HALF_L));
+      ctx2d.stroke();
+
+      ctx2d.strokeStyle = "#22d3ee";
+      ctx2d.beginPath();
+      ctx2d.moveTo(toX(-HALF_GOAL), toY(HALF_L));
+      ctx2d.lineTo(toX(HALF_GOAL), toY(HALF_L));
+      ctx2d.stroke();
+
+      // Speed-scaled puck ribbon trail
+      for (let i = 1; i < puckTrail.length; i++) {
+        const a = 1 - i / puckTrail.length;
+        ctx2d.strokeStyle = `rgba(34, 211, 238, ${(a * 0.55).toFixed(3)})`;
+        ctx2d.lineWidth = PUCK_R * 1.6 * scale * a;
+        ctx2d.lineCap = "round";
+        ctx2d.beginPath();
+        ctx2d.moveTo(toX(puckTrail[i - 1].x), toY(puckTrail[i - 1].z));
+        ctx2d.lineTo(toX(puckTrail[i].x), toY(puckTrail[i].z));
+        ctx2d.stroke();
+      }
+
+      // Shockwaves & Sparks
+      shockwaves.forEach((sw) => {
+        ctx2d.strokeStyle = sw.color;
+        ctx2d.globalAlpha = Math.max(0, sw.life * 0.65);
+        ctx2d.lineWidth = 2;
+        ctx2d.beginPath();
+        ctx2d.arc(toX(sw.x), toY(sw.z), sw.r * scale, 0, Math.PI * 2);
+        ctx2d.stroke();
+      });
+      sparks.forEach((sp) => {
+        ctx2d.fillStyle = sp.color;
+        ctx2d.globalAlpha = Math.max(0, sp.life);
+        ctx2d.beginPath();
+        ctx2d.arc(toX(sp.x), toY(sp.z), 3, 0, Math.PI * 2);
+        ctx2d.fill();
+      });
+      ctx2d.globalAlpha = 1;
+
+      // Strikers & Puck
+      const drawDisk = (x, z, r, fill, glow) => {
+        ctx2d.fillStyle = fill;
+        ctx2d.shadowColor = glow;
+        ctx2d.shadowBlur = 16;
+        ctx2d.beginPath();
+        ctx2d.arc(toX(x), toY(z), r * scale, 0, Math.PI * 2);
+        ctx2d.fill();
+        ctx2d.shadowBlur = 0;
+      };
+      drawDisk(ai.x, ai.z, STRIKER_R, "#f472b6", "#f472b6");
+      drawDisk(player.x, player.z, STRIKER_R, "#22d3ee", "#22d3ee");
+      drawDisk(puck.x, puck.z, PUCK_R, "#67e8f9", "#22d3ee");
+
       ctx2d.restore();
     }
-
-    let isGameInView = false;
 
     function loop(ts) {
       if (!isGameInView && state !== "running") {
@@ -2205,169 +2690,40 @@
       }
       rafId = requestAnimationFrame(loop);
 
-      const dt = Math.min((ts - lastTs) / 1000, 0.05) || 0.016;
+      const dt = Math.min((ts - lastTs) / 1000, 0.04) || 0.016;
       lastTs = ts;
 
       if (state === "running") {
-        speed = Math.min(34, speed + dt * 0.65);
-        score += dt * (speed * 0.68);
-        const dz = speed * dt;
-        scrollOffset += dz;
-
-        const targetX = LANES[laneIndex];
-        const dx = targetX - playerX;
-        playerX += dx * Math.min(1, dt * 14);
-
-        if (!isGrounded || playerY > 0) {
-          velY -= 32 * dt;
-          playerY += velY * dt;
-          if (playerY <= 0) {
-            playerY = 0;
-            velY = 0;
-            isGrounded = true;
-          }
-        }
-
-        spawnTimer -= dt;
-        if (spawnTimer <= 0) {
-          spawnObstacle();
-          spawnTimer = Math.max(0.55, 1.35 - (speed - 15) * 0.04);
-        }
-        orbTimer -= dt;
-        if (orbTimer <= 0) {
-          spawnOrb();
-          orbTimer = 2.0 + Math.random() * 1.4;
-        }
-
-        if (mode === "3d" && scene) {
-          gridHelper1.position.z += dz;
-          gridHelper2.position.z += dz;
-          if (gridHelper1.position.z > 45) gridHelper1.position.z = gridHelper2.position.z - 60;
-          if (gridHelper2.position.z > 45) gridHelper2.position.z = gridHelper1.position.z - 60;
-
-          player.position.x = playerX;
-          player.position.y = 0.55 + playerY;
-          player.rotation.z = -dx * 0.14;
-
-          for (let i = obstacles3d.length - 1; i >= 0; i--) {
-            const ob = obstacles3d[i];
-            ob.position.z += dz;
-            if (
-              Math.abs(ob.position.z - player.position.z) < 1.05 &&
-              Math.abs(ob.position.x - player.position.x) < 1.0 &&
-              playerY < ob.userData.height - 0.18
-            ) {
-              gameOver();
-              break;
-            }
-            if (ob.position.z > 10) {
-              scene.remove(ob);
-              obstacles3d.splice(i, 1);
-            }
-          }
-
-          for (let i = orbs3d.length - 1; i >= 0; i--) {
-            const orb = orbs3d[i];
-            orb.position.z += dz;
-            orb.rotation.y += dt * 3.2;
-            if (
-              Math.abs(orb.position.z - player.position.z) < 1.15 &&
-              Math.abs(orb.position.x - player.position.x) < 1.1 &&
-              Math.abs(orb.position.y - player.position.y) < 1.25
-            ) {
-              score += 25;
-              scene.remove(orb);
-              orbs3d.splice(i, 1);
-              continue;
-            }
-            if (orb.position.z > 10) {
-              scene.remove(orb);
-              orbs3d.splice(i, 1);
-            }
-          }
-        } else {
-          for (let i = obstacles2d.length - 1; i >= 0; i--) {
-            const ob = obstacles2d[i];
-            ob.z -= dz;
-            if (
-              ob.z < 1.8 &&
-              ob.z > -0.2 &&
-              Math.abs(ob.x - playerX) < 1.05 &&
-              playerY < ob.height - 0.18
-            ) {
-              gameOver();
-              break;
-            }
-            if (ob.z < -4) obstacles2d.splice(i, 1);
-          }
-
-          for (let i = orbs2d.length - 1; i >= 0; i--) {
-            const orb = orbs2d[i];
-            orb.z -= dz;
-            if (
-              orb.z < 2.0 &&
-              orb.z > -0.3 &&
-              Math.abs(orb.x - playerX) < 1.15 &&
-              Math.abs(orb.y - (0.55 + playerY)) < 1.25
-            ) {
-              score += 25;
-              orbs2d.splice(i, 1);
-              continue;
-            }
-            if (orb.z < -4) orbs2d.splice(i, 1);
-          }
-        }
-
+        stepPhysics(dt);
         syncHud();
-      } else if (state === "ready" && mode === "3d" && player) {
-        player.rotation.y += dt * 0.8;
+      } else if (state === "goalpause") {
+        goalPauseTimer -= dt;
+        if (goalPauseTimer <= 0) state = "running";
       }
 
-      if (mode === "3d" && renderer && scene && camera) {
-        renderer.render(scene, camera);
-      } else if (mode === "2d") {
-        render2D();
-      }
+      updateFx(dt);
+
+      if (mode === "3d") render3D();
+      else if (mode === "2d") render2D();
     }
 
-    startBtn.addEventListener("click", startGame);
-    restartBtn.addEventListener("click", startGame);
-    pauseBtn.addEventListener("click", togglePause);
-    overlayBtn.addEventListener("click", () => {
-      if (state === "paused") togglePause();
-      else startGame();
+    startBtn.addEventListener("click", startMatch);
+    restartBtn.addEventListener("click", startMatch);
+
+    sfxBtn.addEventListener("click", () => {
+      sfxMuted = !sfxMuted;
+      sfxBtn.textContent = sfxMuted ? "🔇 SFX: Muted" : "🔊 SFX: On";
+      sfxBtn.setAttribute("aria-pressed", String(sfxMuted));
     });
 
-    const bindTouch = (id, fn) => {
-      const btn = $(id);
-      btn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        fn();
+    diffBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        difficulty = btn.dataset.difficulty;
+        diffBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
       });
-    };
-    bindTouch("#touch-left", () => moveLane(-1));
-    bindTouch("#touch-right", () => moveLane(1));
-    bindTouch("#touch-jump", jump);
-
-    window.addEventListener("keydown", (e) => {
-      if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
-      if (state !== "running" && !(state === "paused" && ["p", "P"].includes(e.key))) return;
-      if (["ArrowLeft", "a", "A"].includes(e.key)) {
-        e.preventDefault();
-        moveLane(-1);
-      } else if (["ArrowRight", "d", "D"].includes(e.key)) {
-        e.preventDefault();
-        moveLane(1);
-      } else if (["ArrowUp", "w", "W", " "].includes(e.key)) {
-        e.preventDefault();
-        jump();
-      } else if (["p", "P"].includes(e.key)) {
-        togglePause();
-      }
     });
 
     syncHud();
-    // Preload Three.js quietly in background so switching to 3D Game is fast
     ensureThree();
 
     return {
@@ -2381,7 +2737,6 @@
       },
       onLeave() {
         isGameInView = false;
-        if (state === "running") togglePause();
         if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = null;
