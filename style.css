@@ -675,12 +675,86 @@ code {
   color: var(--text-muted);
 }
 
-/* ==================== KINETIC SCROLL REVEAL BANNER ==================== */
-.kinetic-banner-card {
-  padding: clamp(40px, 6vw, 76px) 20px;
+/* ==================== SKIPER31 SCROLL-DRIVEN SLIDESHOW ==================== */
+.skiper31-section {
+  padding: clamp(28px, 4vw, 52px) 0 12px;
+}
+
+.s31-wrap {
+  position: relative;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--glass-border);
+  background:
+    radial-gradient(60% 45% at 25% 20%, rgba(139, 92, 246, 0.14), transparent 70%),
+    radial-gradient(55% 45% at 75% 78%, rgba(34, 211, 238, 0.1), transparent 70%),
+    #0a0714;
+  box-shadow: var(--glass-shadow);
+  overflow: clip;
+}
+
+.s31-scroll-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 38px;
+}
+
+.s31-scroll-caption {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: rgba(226, 232, 240, 0.55);
+}
+
+.s31-scroll-line {
+  width: 2px;
+  height: 44px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, transparent 0%, #22d3ee 100%);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.45);
+}
+
+.s31-stage {
+  position: relative;
+  min-height: 210vh;
+}
+
+.s31-stage--overlap-2 {
+  margin-top: -100vh;
+}
+
+.s31-stage--overlap-3 {
+  margin-top: -95vh;
+}
+
+.s31-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 82px 20px 36px;
   text-align: center;
-  overflow: hidden;
-  background: radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.14), var(--glass-bg) 70%);
+  gap: 14px;
+}
+
+.s31-v1-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 240, 0.72);
+  margin: 0;
+}
+
+.s31-v1-text {
+  perspective: 500px;
 }
 
 .kinetic-wordmark {
@@ -688,8 +762,80 @@ code {
   flex-wrap: wrap;
   justify-content: center;
   gap: clamp(14px, 2.6vw, 32px);
-  margin: 12px 0 16px;
-  perspective: 900px;
+  margin: 6px 0 10px;
+  perspective: 500px;
+}
+
+.s31-bracket-heading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 2vw, 18px);
+  max-width: 100%;
+  margin-bottom: 18px;
+}
+
+.s31-bracket {
+  width: clamp(14px, 2vw, 22px);
+  height: clamp(38px, 5vw, 56px);
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 12px rgba(34, 211, 238, 0.45));
+}
+
+.s31-heading-text {
+  font-family: var(--font-mono);
+  font-size: clamp(1rem, 2.2vw, 1.65rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #f8fafc;
+  text-shadow: 0 0 22px rgba(139, 92, 246, 0.3);
+}
+
+.s31-icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2vw, 22px);
+}
+
+.s31-icon-row--3d {
+  perspective: 500px;
+}
+
+.s31-icon-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: clamp(76px, 11vw, 108px);
+  padding: 16px 10px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(186, 169, 255, 0.2);
+  color: #f8fafc;
+  box-shadow: 0 14px 32px rgba(4, 2, 18, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  will-change: transform, opacity;
+  transition: border-color 0.2s ease;
+}
+
+.s31-icon-tile svg {
+  width: clamp(26px, 3vw, 34px);
+  height: clamp(26px, 3vw, 34px);
+  color: #f8fafc;
+  filter: drop-shadow(0 0 12px rgba(34, 211, 238, 0.48));
+}
+
+.s31-icon-tile span {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.s31-icon-tile:hover {
+  border-color: rgba(34, 211, 238, 0.55);
 }
 
 .k-word {

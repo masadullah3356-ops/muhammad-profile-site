@@ -2748,8 +2748,12 @@
   /* ==================== SCROLL-SPY & SCROLL-DRIVEN 60 FPS FX ==================== */
   const techStage = $("#tech-stack-stage");
   const techChips = $$(".tech-chip");
-  const kineticCard = $("#kinetic-banner-card");
-  const kineticChars = $$(".k-char");
+  const s31StageV1 = $('[data-s31-block="v1"]');
+  const s31CharsV1 = s31StageV1 ? $$(".char", s31StageV1) : [];
+  const s31StageV2 = $('[data-s31-block="v2"]');
+  const s31IconsV2 = s31StageV2 ? $$(".s31-icon-tile", s31StageV2) : [];
+  const s31StageV3 = $('[data-s31-block="v3"]');
+  const s31IconsV3 = s31StageV3 ? $$(".s31-icon-tile", s31StageV3) : [];
   let scrollFxRaf = null;
 
   function updateScrollEffects() {
@@ -2778,7 +2782,6 @@
         });
       } else {
         const r = techStage.getBoundingClientRect();
-        // 0 when centered, fans out as user scrolls past/around center
         const centerOffset = (r.top + r.height / 2 - vh * 0.5) / (vh * 0.65);
         const scatter = Math.min(1, Math.abs(centerOffset));
         const maxSpreadX = Math.min(window.innerWidth * 0.055, 34);
@@ -2796,31 +2799,81 @@
       }
     }
 
-    // 3. Kinetic Letter-Distortion / Stretch Text Animation
-    if (kineticCard && kineticChars.length > 0) {
+    // 3. Skiper31 Scroll-Driven Slideshow (CharacterV1, CharacterV2, CharacterV3)
+    const getStageProgress = (el) => {
+      const r = el.getBoundingClientRect();
+      const raw = (vh - r.top) / Math.max(1, r.height);
+      return Math.max(0, Math.min(1, raw));
+    };
+
+    // Block 1 (CharacterV1): translateX(d * 50px -> 0) & rotateX(d * 50deg -> 0) over 0 -> 0.5
+    if (s31StageV1 && s31CharsV1.length > 0) {
       if (prefersReducedMotion) {
-        kineticChars.forEach((ch) => {
-          ch.style.transform = "translate3d(0, 0, 0)";
+        s31CharsV1.forEach((ch) => {
+          ch.style.transform = "translate3d(0, 0, 0) rotateX(0deg)";
           ch.style.opacity = "1";
         });
       } else {
-        const r = kineticCard.getBoundingClientRect();
-        // Progress 0 (below fold) -> 1 (settled comfortably in viewport)
-        const raw = (vh * 0.94 - r.top) / (vh * 0.52);
-        const p = Math.max(0, Math.min(1, raw));
-        const inv = 1 - p;
-        const count = kineticChars.length;
-
-        kineticChars.forEach((ch, i) => {
-          const norm = (i / Math.max(1, count - 1)) - 0.5;
-          const ty = inv * (36 + Math.abs(norm) * 44);
-          const rx = inv * 52;
-          const ry = inv * norm * 65;
-          const sx = 1 + inv * 0.42;
-          const sy = Math.max(0.45, 1 - inv * 0.46);
-          const op = Math.min(1, p * 1.35);
-          ch.style.transform = `translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+        const p = getStageProgress(s31StageV1);
+        const t = Math.max(0, Math.min(1, p / 0.5));
+        const u = 1 - t;
+        const center = (s31CharsV1.length - 1) / 2;
+        s31CharsV1.forEach((ch, i) => {
+          const d = i - center;
+          const tx = d * 50 * u;
+          const rx = d * 50 * u;
+          const op = Math.max(0.15, Math.min(1, t * 1.35));
+          ch.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0) rotateX(${rx.toFixed(1)}deg)`;
           ch.style.opacity = op.toFixed(3);
+        });
+      }
+    }
+
+    // Block 2 (CharacterV2): translateX(d * 50px -> 0), translateY(|d| * 50px -> 0), scale(0.75 -> 1)
+    if (s31StageV2 && s31IconsV2.length > 0) {
+      if (prefersReducedMotion) {
+        s31IconsV2.forEach((icon) => {
+          icon.style.transform = "translate3d(0, 0, 0) scale(1)";
+          icon.style.opacity = "1";
+        });
+      } else {
+        const p = getStageProgress(s31StageV2);
+        const t = Math.max(0, Math.min(1, p / 0.5));
+        const u = 1 - t;
+        const center = (s31IconsV2.length - 1) / 2;
+        s31IconsV2.forEach((icon, i) => {
+          const d = i - center;
+          const tx = d * 50 * u;
+          const ty = Math.abs(d) * 50 * u;
+          const sc = 0.75 + 0.25 * t;
+          const op = Math.max(0.15, Math.min(1, t * 1.35));
+          icon.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
+          icon.style.opacity = op.toFixed(3);
+        });
+      }
+    }
+
+    // Block 3 (CharacterV3): translateX(d * 90px -> 0), translateY(-|d| * 20px -> 0), rotate(d * 50deg -> 0), scale(0.75 -> 1)
+    if (s31StageV3 && s31IconsV3.length > 0) {
+      if (prefersReducedMotion) {
+        s31IconsV3.forEach((icon) => {
+          icon.style.transform = "translate3d(0, 0, 0) rotate(0deg) scale(1)";
+          icon.style.opacity = "1";
+        });
+      } else {
+        const p = getStageProgress(s31StageV3);
+        const t = Math.max(0, Math.min(1, p / 0.5));
+        const u = 1 - t;
+        const center = (s31IconsV3.length - 1) / 2;
+        s31IconsV3.forEach((icon, i) => {
+          const d = i - center;
+          const tx = d * 90 * u;
+          const ty = -Math.abs(d) * 20 * u;
+          const rot = d * 50 * u;
+          const sc = 0.75 + 0.25 * t;
+          const op = Math.max(0.15, Math.min(1, t * 1.35));
+          icon.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          icon.style.opacity = op.toFixed(3);
         });
       }
     }
