@@ -2366,25 +2366,67 @@ p {
   position: absolute;
   inset: 0;
   z-index: 4;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   font-family: var(--font-display);
-  font-size: clamp(2.4rem, 6vw, 4.4rem);
+  font-size: clamp(2.2rem, 5.6vw, 4.1rem);
   font-weight: 800;
   letter-spacing: 0.14em;
+  text-align: center;
   color: #ffffff;
-  text-shadow: 0 0 32px rgba(34, 211, 238, 0.85), 0 0 64px rgba(244, 114, 182, 0.75);
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.22), rgba(244, 114, 182, 0.12), transparent 72%);
+  text-shadow:
+    0 0 22px rgba(34, 211, 238, 0.95),
+    0 0 54px rgba(244, 114, 182, 0.8),
+    2px 0 0 rgba(34, 211, 238, 0.7),
+    -2px 0 0 rgba(244, 114, 182, 0.7);
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 2px,
+      transparent 2px,
+      transparent 6px
+    ),
+    radial-gradient(circle, rgba(34, 211, 238, 0.26), rgba(244, 114, 182, 0.14) 48%, transparent 74%);
   opacity: 0;
-  transform: scale(0.86);
+  transform: scale(0.84) translate3d(0, 6px, 0);
   pointer-events: none;
-  transition: opacity 0.24s var(--ease-out), transform 0.24s var(--ease-out);
+  transition: opacity 0.22s var(--ease-out), transform 0.26s var(--ease-spring);
   will-change: transform, opacity;
+}
+
+.goal-flash small {
+  font-family: var(--font-mono);
+  font-size: clamp(0.76rem, 1.5vw, 0.98rem);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #a5f3fc;
+  text-shadow: 0 0 16px rgba(34, 211, 238, 0.9);
+}
+
+.goal-flash.is-ai-goal {
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 2px,
+      transparent 2px,
+      transparent 6px
+    ),
+    radial-gradient(circle, rgba(244, 114, 182, 0.28), rgba(168, 85, 247, 0.16) 48%, transparent 74%);
+}
+
+.goal-flash.is-ai-goal small {
+  color: #fbcfe8;
+  text-shadow: 0 0 16px rgba(244, 114, 182, 0.9);
 }
 
 .goal-flash.is-showing {
   opacity: 1;
-  transform: scale(1);
+  transform: scale(1) translate3d(0, 0, 0);
 }
 
 .hockey-controls-bar {

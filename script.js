@@ -1748,23 +1748,46 @@
     return threeLoadPromise;
   }
 
-  /* ==================== CYBER-STRIKER 3D (NEON AIR HOCKEY) ==================== */
+  /* ==================== CYBER-STRIKER 3D (NEON AIR HOCKEY — PBR & 10-SUBSTEP PHYSICS) ==================== */
   const gameController = (() => {
     // Table dimensions (world units: X = width, Z = length)
     const HALF_W = 5.0;
     const HALF_L = 8.0;
-    const CORNER_R = 1.15;
-    const HALF_GOAL = 1.85;
+    const CORNER_R = 1.18;
+    const HALF_GOAL = 1.86;
     const PUCK_R = 0.36;
     const STRIKER_R = 0.64;
-    const SUBSTEPS = 6;
-    const MAX_PUCK_SPEED = 32;
+    const SUBSTEPS = 10; // 10 fixed sub-steps per frame — zero tunneling up to 190+ MPH
+    const MAX_PUCK_SPEED = 47.5; // ~190 MPH at MPH_SCALE = 4.0
+    const MAX_STRIKER_SPEED = 36.0;
+    const MPH_SCALE = 4.0;
     const WIN_SCORE = 5;
 
     const DIFFICULTY_CFG = {
-      normal: { maxSpeed: 7.5, reaction: 0.12, attackBias: 0.4 },
-      pro: { maxSpeed: 12.2, reaction: 0.22, attackBias: 0.72 },
-      insane: { maxSpeed: 17.8, reaction: 0.38, attackBias: 0.95 },
+      normal: {
+        maxSpeed: 8.8,
+        maxAccel: 46,
+        predictBounces: 0,
+        aimSpread: 0.55,
+        attackBias: 0.42,
+        lungeSpeed: 10.2,
+      },
+      pro: {
+        maxSpeed: 14.4,
+        maxAccel: 88,
+        predictBounces: 1,
+        aimSpread: 0.22,
+        attackBias: 0.76,
+        lungeSpeed: 16.5,
+      },
+      insane: {
+        maxSpeed: 20.4,
+        maxAccel: 148,
+        predictBounces: 2,
+        aimSpread: 0.05,
+        attackBias: 0.96,
+        lungeSpeed: 23.0,
+      },
     };
 
     let difficulty = "normal";
@@ -1773,25 +1796,60 @@
     let aiScore = 0;
     let streak = 0;
     let bestStreak = Number(safeStorageGet(STORAGE_KEYS.bestStreak, 0)) || 0;
-    let state = "ready"; // ready | running | goalpause | gameover
+    let state = "ready"; // ready | running | goalcelebrate | puckdrop | gameover
     let mode = "none"; // none | loading | 3d | 2d
     let rafId = null;
     let lastTs = 0;
+    let clockTime = 0;
     let isGameInView = false;
-    let goalPauseTimer = 0;
-    let shakeTime = 0;
-    let shakeIntensity = 0;
 
-    // Physics state
-    const puck = { x: 0, z: 0, vx: 0, vz: 0, spin: 0 };
-    const player = { x: 0, z: 5.8, vx: 0, vz: 0, targetX: 0, targetZ: 5.8 };
-    const ai = { x: 0, z: -6.1, vx: 0, vz: 0 };
+    // Arcade feel timers & states
+    let hitStopFrames = 0;
+    let stateTimer = 0;
+    let nextServeToPlayer = true;
+    let cornerStallTimer = 0;
+    let shakeTime = 0;
+    let shakeDuration = 0.2;
+    let shakeIntensity = 0;
+    let shakeSeed = 0;
+    let goalZoomTargetZ = 0;
+    let goalZoomAmount = 0;
+    let railStrobeTimer = 0;
+    let railStrobeColor = 0x22d3ee;
+    let goalFlashTimeout = null;
+
+    // Physics bodies
+    const puck = { x: 0, y: 0.09, z: 0, vy: 0, vx: 0, vz: 0, spin: 0, angle: 0 };
+    const player = {
+      x: 0,
+      z: 5.8,
+      prevX: 0,
+      prevZ: 5.8,
+      vx: 0,
+      vz: 0,
+      ax: 0,
+      az: 0,
+      targetX: 0,
+      targetZ: 5.8,
+      pulse: 0,
+    };
+    const ai = {
+      x: 0,
+      z: -6.1,
+      prevX: 0,
+      prevZ: -6.1,
+      vx: 0,
+      vz: 0,
+      pulse: 0,
+      aimSeed: 0,
+    };
 
     // Trail & FX pools
-    const TRAIL_LEN = 18;
+    const TRAIL_LEN = 24;
     const puckTrail = [];
     const sparks = [];
     const shockwaves = [];
+    const railWaves = [];
 
     // DOM refs
     const viewport = $("#hockey-viewport");
@@ -1813,8 +1871,12 @@
     const bestStreakEl = $("#hockey-best-streak");
     const diffBtns = $$("[data-difficulty]");
 
-    // Web Audio API Synthesizer
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    /* ==================== DYNAMIC WEB AUDIO API SFX ENGINE ==================== */
     let audioCtx = null;
+    let noiseBuffer = null;
+
     function getAudioCtx() {
       if (sfxMuted) return null;
       if (!audioCtx) {
@@ -1824,6 +1886,12 @@
       if (audioCtx && audioCtx.state === "suspended") {
         audioCtx.resume().catch(() => {});
       }
+      if (audioCtx && !noiseBuffer) {
+        const len = Math.floor(audioCtx.sampleRate * 0.35);
+        noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      }
       return audioCtx;
     }
 
@@ -1831,49 +1899,144 @@
       const ctx = getAudioCtx();
       if (!ctx) return;
       const now = ctx.currentTime;
-      const gain = ctx.createGain();
-      gain.connect(ctx.destination);
+      const s = clamp(strength, 0.05, 1.25);
 
       if (type === "wall") {
+        // Pitch- & volume-scaled polycarbonate rail clack
         const osc = ctx.createOscillator();
+        const g = ctx.createGain();
         osc.type = "triangle";
-        osc.frequency.setValueAtTime(520 + strength * 240, now);
-        osc.frequency.exponentialRampToValueAtTime(180, now + 0.08);
-        gain.gain.setValueAtTime(Math.min(0.18, 0.05 + strength * 0.12), now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-        osc.connect(gain);
+        osc.frequency.setValueAtTime(540 + s * 420, now);
+        osc.frequency.exponentialRampToValueAtTime(175 + s * 60, now + 0.075);
+        g.gain.setValueAtTime(Math.min(0.22, 0.04 + s * 0.15), now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(g);
+        g.connect(ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.09);
+        osc.stop(now + 0.085);
+      } else if (type === "corner") {
+        // Metallic beveled corner ping (dual inharmonic bell partials)
+        [1080 + s * 320, 1690 + s * 460].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = idx === 0 ? "sine" : "triangle";
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.13);
+          g.gain.setValueAtTime(Math.min(0.16, (0.035 + s * 0.11) * (idx === 0 ? 1 : 0.65)), now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.135);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        });
       } else if (type === "hit") {
+        // Crisp acrylic striker clack + transient click
         const osc = ctx.createOscillator();
-        osc.type = strength > 0.65 ? "sawtooth" : "sine";
-        osc.frequency.setValueAtTime(240 + strength * 320, now);
-        osc.frequency.exponentialRampToValueAtTime(75, now + 0.13);
-        gain.gain.setValueAtTime(Math.min(0.28, 0.09 + strength * 0.18), now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-        osc.connect(gain);
+        const g = ctx.createGain();
+        osc.type = s > 0.6 ? "sawtooth" : "triangle";
+        osc.frequency.setValueAtTime(310 + s * 520, now);
+        osc.frequency.exponentialRampToValueAtTime(92, now + 0.11);
+        g.gain.setValueAtTime(Math.min(0.28, 0.07 + s * 0.19), now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(g);
+        g.connect(ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.15);
+        osc.stop(now + 0.125);
+
+        // Short transient snap using filtered noise
+        if (noiseBuffer) {
+          const src = ctx.createBufferSource();
+          src.buffer = noiseBuffer;
+          const bp = ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(1400 + s * 1800, now);
+          bp.Q.value = 2.4;
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(Math.min(0.2, 0.04 + s * 0.14), now);
+          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+          src.connect(bp);
+          bp.connect(ng);
+          ng.connect(ctx.destination);
+          src.start(now);
+          src.stop(now + 0.042);
+        }
+
+        // Power-smash sub-bass thump + rising fast-shot air whoosh
+        if (s > 0.56) {
+          const sub = ctx.createOscillator();
+          const sg = ctx.createGain();
+          sub.type = "sine";
+          sub.frequency.setValueAtTime(145, now);
+          sub.frequency.exponentialRampToValueAtTime(38, now + 0.22);
+          sg.gain.setValueAtTime(Math.min(0.34, (s - 0.45) * 0.42), now);
+          sg.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+          sub.connect(sg);
+          sg.connect(ctx.destination);
+          sub.start(now);
+          sub.stop(now + 0.24);
+
+          if (noiseBuffer) {
+            const whoosh = ctx.createBufferSource();
+            whoosh.buffer = noiseBuffer;
+            const wf = ctx.createBiquadFilter();
+            wf.type = "bandpass";
+            wf.Q.value = 3.2;
+            wf.frequency.setValueAtTime(360, now);
+            wf.frequency.exponentialRampToValueAtTime(2600, now + 0.2);
+            const wg = ctx.createGain();
+            wg.gain.setValueAtTime(0.001, now);
+            wg.gain.linearRampToValueAtTime(Math.min(0.16, (s - 0.5) * 0.24), now + 0.05);
+            wg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            whoosh.connect(wf);
+            wf.connect(wg);
+            wg.connect(ctx.destination);
+            whoosh.start(now);
+            whoosh.stop(now + 0.24);
+          }
+        }
+      } else if (type === "drop") {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(680, now);
+        osc.frequency.exponentialRampToValueAtTime(320, now + 0.09);
+        g.gain.setValueAtTime(0.09, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
       } else if (type === "goal") {
-        [220, 330, 440].forEach((freq, idx) => {
+        // Retro cyber stadium horn chord (bright major for player, dark minor for AI)
+        const freqs = s >= 0.8 ? [220, 330, 440, 659.25] : [185, 220, 277.18, 370];
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(650, now);
+        lp.frequency.exponentialRampToValueAtTime(3200, now + 0.18);
+        lp.frequency.exponentialRampToValueAtTime(1100, now + 0.62);
+        lp.connect(ctx.destination);
+
+        freqs.forEach((freq, idx) => {
           const osc = ctx.createOscillator();
           const g = ctx.createGain();
           osc.type = "sawtooth";
-          osc.frequency.setValueAtTime(freq, now + idx * 0.07);
-          osc.frequency.exponentialRampToValueAtTime(freq * 1.25, now + idx * 0.07 + 0.25);
-          g.gain.setValueAtTime(0.12, now + idx * 0.07);
-          g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.34);
+          const t0 = now + idx * 0.045;
+          osc.frequency.setValueAtTime(freq * 0.98, t0);
+          osc.frequency.linearRampToValueAtTime(freq, t0 + 0.06);
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime(0.11, t0 + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.52);
           osc.connect(g);
-          g.connect(ctx.destination);
-          osc.start(now + idx * 0.07);
-          osc.stop(now + idx * 0.07 + 0.35);
+          g.connect(lp);
+          osc.start(t0);
+          osc.stop(t0 + 0.55);
         });
       }
     }
 
     function updateEngineBadge() {
       if (mode === "3d") {
-        engineBadge.textContent = "3D WebGL • Three.js";
+        engineBadge.textContent = "3D WebGL • PBR + 10x Physics";
         engineBadge.classList.remove("is-fallback");
       } else if (mode === "2d") {
         engineBadge.textContent = "2D Neon Fallback";
@@ -1884,6 +2047,10 @@
       }
     }
 
+    function getCurrentMph() {
+      return Math.round(Math.hypot(puck.vx, puck.vz) * MPH_SCALE);
+    }
+
     function syncHud() {
       playerScoreEl.textContent = String(playerScore);
       aiScoreEl.textContent = String(aiScore);
@@ -1891,74 +2058,560 @@
       bestStreakEl.textContent = String(bestStreak);
       const ovBest = $("#overview-high-score");
       if (ovBest) ovBest.textContent = String(bestStreak);
-      const mph = Math.round(Math.hypot(puck.vx, puck.vz) * 3.8);
-      speedEl.textContent = `${mph} MPH`;
+      speedEl.textContent = `${getCurrentMph()} MPH`;
     }
 
-    function spawnSparks(x, z, colorHex, count = 12, speedScale = 1) {
+    function spawnSparks(x, z, colorHex, count = 14, speedScale = 1, dirX = 0, dirZ = 0) {
       if (prefersReducedMotion) return;
+      const hasDir = Math.hypot(dirX, dirZ) > 0.01;
+      const baseAngle = hasDir ? Math.atan2(dirZ, dirX) : 0;
       for (let i = 0; i < count; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = (2.5 + Math.random() * 7.5) * speedScale;
+        if (sparks.length > 110) sparks.shift();
+        const spread = hasDir ? (Math.random() - 0.5) * 1.9 : Math.random() * Math.PI * 2;
+        const ang = hasDir ? baseAngle + spread : spread;
+        const spd = (3.4 + Math.random() * 9.8) * speedScale;
         sparks.push({
           x,
+          y: 0.14 + Math.random() * 0.12,
           z,
           vx: Math.cos(ang) * spd,
+          vy: 1.2 + Math.random() * 3.2,
           vz: Math.sin(ang) * spd,
           life: 1,
-          decay: 2.2 + Math.random() * 1.8,
+          decay: 2.1 + Math.random() * 1.7,
           color: colorHex,
         });
       }
     }
 
-    function spawnShockwave(x, z, colorHex, maxR = 2.2) {
+    function spawnShockwave(x, z, colorHex, maxR = 2.4, speed = 9.5) {
       if (prefersReducedMotion) return;
+      if (shockwaves.length > 16) shockwaves.shift();
       shockwaves.push({
         x,
         z,
-        r: 0.35,
+        r: 0.34,
         maxR,
+        speed,
         life: 1,
         color: colorHex,
       });
     }
 
-    function triggerShake(intensity = 0.25, duration = 0.18) {
+    function spawnRailWave(hitX, hitZ, colorHex, intensity = 1) {
       if (prefersReducedMotion) return;
-      shakeIntensity = Math.max(shakeIntensity, intensity);
-      shakeTime = Math.max(shakeTime, duration);
+      const side = hitX < -HALF_W * 0.65 ? -1 : hitX > HALF_W * 0.65 ? 1 : 0;
+      if (side !== 0) {
+        [-1, 1].forEach((dir) => {
+          if (railWaves.length > 18) railWaves.shift();
+          railWaves.push({
+            side,
+            z: clamp(hitZ, -HALF_L + CORNER_R, HALF_L - CORNER_R),
+            vz: dir * (16 + intensity * 10),
+            life: 1,
+            color: colorHex,
+          });
+        });
+      } else {
+        // End-wall impact: send flash waves down both side rails from that end
+        const startZ = hitZ < 0 ? -HALF_L + CORNER_R : HALF_L - CORNER_R;
+        const dir = hitZ < 0 ? 1 : -1;
+        [-1, 1].forEach((s) => {
+          if (railWaves.length > 18) railWaves.shift();
+          railWaves.push({
+            side: s,
+            z: startZ,
+            vz: dir * (18 + intensity * 10),
+            life: 1,
+            color: colorHex,
+          });
+        });
+      }
     }
 
-    function resetRound(serveToPlayer = true) {
+    function triggerShake(intensity = 0.25, duration = 0.2) {
+      if (prefersReducedMotion) return;
+      shakeIntensity = Math.max(shakeIntensity, intensity);
+      shakeDuration = Math.max(0.08, duration);
+      shakeTime = Math.max(shakeTime, duration);
+      shakeSeed = Math.random() * Math.PI * 2;
+    }
+
+    function preparePuckDrop(serveToPlayer = true, animateDrop = true) {
       puck.x = 0;
-      puck.z = serveToPlayer ? 1.8 : -1.8;
-      puck.vx = (Math.random() - 0.5) * 2.2;
-      puck.vz = serveToPlayer ? 2.4 : -2.4;
+      puck.z = serveToPlayer ? 1.85 : -1.85;
+      puck.vx = (Math.random() - 0.5) * 1.8;
+      puck.vz = serveToPlayer ? 2.2 : -2.2;
       puck.spin = 0;
+      puck.y = animateDrop && !prefersReducedMotion ? 1.55 : 0.09;
+      puck.vy = 0;
       puckTrail.length = 0;
+      cornerStallTimer = 0;
 
       player.x = 0;
       player.z = 5.8;
+      player.prevX = 0;
+      player.prevZ = 5.8;
       player.targetX = 0;
       player.targetZ = 5.8;
       player.vx = 0;
       player.vz = 0;
+      player.ax = 0;
+      player.az = 0;
 
       ai.x = 0;
       ai.z = -6.1;
+      ai.prevX = 0;
+      ai.prevZ = -6.1;
       ai.vx = 0;
       ai.vz = 0;
+      ai.aimSeed = (Math.random() - 0.5) * 2;
     }
 
-    // Three.js scene objects
+    /* ==================== PROCEDURAL PBR TEXTURES & THREE.JS SCENE ==================== */
     let renderer, scene, camera, raycaster, tablePlane;
-    let playerMesh, aiMesh, puckMesh, trailMesh;
-    let sparkGeo, sparkMat, trailGeo, trailMat;
+    let playerMesh, playerCoreMat, playerLight;
+    let aiMesh, aiCoreMat, aiLight;
+    let puckMesh, puckRotor, puckCoreMat, puckLight, puckBlurMesh;
+    let ribbonGeo, ribbonMesh, ribbonPositions, ribbonColors;
+    let dustPoints, dustBasePositions, floorGridMat;
+    let railMatCyan, railMatMag, playerPocketGlowMat, aiPocketGlowMat;
+    let sparkGeo, sparkBaseMat, railWaveGeo;
     const sparkMeshes = [];
     const ringMeshes = [];
-    const trailMeshes = [];
-    const baseCamPos = { x: 0, y: 14.2, z: 13.6 };
+    const railWaveMeshes = [];
+    const baseCamPos = { x: 0, y: 13.9, z: 13.4 };
+    const camLookCurrent = { x: 0, y: 0, z: 0.35 };
+
+    function createSubDeckTexture(maxAniso = 4) {
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = 1638;
+      const g = c.getContext("2d");
+      const W = c.width;
+      const H = c.height;
+
+      // Deep smoked midnight carbon-glass base
+      const bg = g.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#0b051b");
+      bg.addColorStop(0.5, "#060414");
+      bg.addColorStop(1, "#050d1c");
+      g.fillStyle = bg;
+      g.fillRect(0, 0, W, H);
+
+      // Subtle etched hexagonal honeycomb pattern
+      const hexR = 26;
+      const hexH = Math.sqrt(3) * hexR;
+      g.lineWidth = 1;
+      for (let row = -1; row < H / (hexH * 0.5) + 2; row++) {
+        for (let col = -1; col < W / (hexR * 3) + 2; col++) {
+          const cx = col * hexR * 3 + (row % 2 ? hexR * 1.5 : 0);
+          const cy = row * (hexH * 0.5);
+          const isPlayerSide = cy > H * 0.5;
+          g.strokeStyle = isPlayerSide ? "rgba(34, 211, 238, 0.065)" : "rgba(244, 114, 182, 0.065)";
+          g.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (Math.PI / 3) * k;
+            const px = cx + Math.cos(a) * hexR;
+            const py = cy + Math.sin(a) * hexR;
+            if (k === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
+          g.closePath();
+          g.stroke();
+        }
+      }
+
+      // Recessed air-hockey airflow micro-holes grid
+      const step = 28;
+      for (let y = step; y < H; y += step) {
+        for (let x = step; x < W; x += step) {
+          g.fillStyle = "rgba(1, 2, 8, 0.85)";
+          g.beginPath();
+          g.arc(x, y, 2.0, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = y > H * 0.5 ? "rgba(103, 232, 249, 0.16)" : "rgba(244, 114, 182, 0.15)";
+          g.beginPath();
+          g.arc(x + 0.6, y + 0.6, 1.1, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+
+      // Attack zone lines
+      const drawGlowLine = (y, color, alpha, width) => {
+        g.save();
+        g.strokeStyle = color;
+        g.globalAlpha = alpha;
+        g.lineWidth = width;
+        g.shadowColor = color;
+        g.shadowBlur = 18;
+        g.beginPath();
+        g.moveTo(28, y);
+        g.lineTo(W - 28, y);
+        g.stroke();
+        g.restore();
+      };
+      drawGlowLine(H * 0.28, "#f472b6", 0.34, 3);
+      drawGlowLine(H * 0.72, "#22d3ee", 0.34, 3);
+      drawGlowLine(H * 0.5, "#a855f7", 0.78, 5);
+
+      // Center faceoff rings & degree tick marks
+      g.save();
+      g.translate(W * 0.5, H * 0.5);
+      g.strokeStyle = "#22d3ee";
+      g.shadowColor = "#22d3ee";
+      g.shadowBlur = 20;
+      g.lineWidth = 4.5;
+      g.globalAlpha = 0.72;
+      g.beginPath();
+      g.arc(0, 0, 152, 0, Math.PI * 2);
+      g.stroke();
+
+      g.strokeStyle = "#c084fc";
+      g.lineWidth = 2;
+      g.globalAlpha = 0.5;
+      g.beginPath();
+      g.arc(0, 0, 112, 0, Math.PI * 2);
+      g.stroke();
+
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * 124, Math.sin(a) * 124);
+        g.lineTo(Math.cos(a) * 140, Math.sin(a) * 140);
+        g.stroke();
+      }
+      g.fillStyle = "#67e8f9";
+      g.globalAlpha = 0.9;
+      g.beginPath();
+      g.arc(0, 0, 10, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+
+      // 4 Faceoff dots
+      [
+        [W * 0.26, H * 0.28, "#f472b6"],
+        [W * 0.74, H * 0.28, "#f472b6"],
+        [W * 0.26, H * 0.72, "#22d3ee"],
+        [W * 0.74, H * 0.72, "#22d3ee"],
+      ].forEach(([fx, fy, col]) => {
+        g.save();
+        g.strokeStyle = col;
+        g.fillStyle = col;
+        g.globalAlpha = 0.58;
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.arc(fx, fy, 26, 0, Math.PI * 2);
+        g.stroke();
+        g.beginPath();
+        g.arc(fx, fy, 5, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      });
+
+      // Goal creases
+      const goalPxR = (HALF_GOAL / (HALF_W * 2)) * W;
+      g.save();
+      g.lineWidth = 5;
+      g.strokeStyle = "#f472b6";
+      g.shadowColor = "#f472b6";
+      g.shadowBlur = 18;
+      g.fillStyle = "rgba(244, 114, 182, 0.08)";
+      g.beginPath();
+      g.arc(W * 0.5, 0, goalPxR, 0, Math.PI);
+      g.fill();
+      g.stroke();
+
+      g.strokeStyle = "#22d3ee";
+      g.shadowColor = "#22d3ee";
+      g.fillStyle = "rgba(34, 211, 238, 0.08)";
+      g.beginPath();
+      g.arc(W * 0.5, H, goalPxR, Math.PI, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.restore();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    function createMicroHoleBumpTexture(maxAniso = 4) {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#c8c8c8";
+      g.fillRect(0, 0, 256, 256);
+      for (let y = 16; y < 256; y += 32) {
+        for (let x = 16; x < 256; x += 32) {
+          g.fillStyle = "#303030";
+          g.beginPath();
+          g.arc(x, y, 3.2, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(5, 8);
+      tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    function createBrushedMetalTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#484d5c";
+      g.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y++) {
+        const v = 58 + Math.floor(Math.random() * 44);
+        g.fillStyle = `rgb(${v}, ${v + 3}, ${v + 12})`;
+        g.fillRect(0, y, 256, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 6);
+      return tex;
+    }
+
+    function createRadialGlowTexture(innerRgba, midRgba) {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 128;
+      const g = c.getContext("2d");
+      const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+      grad.addColorStop(0, innerRgba);
+      grad.addColorStop(0.45, midRgba);
+      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createRoundedRectShape(hw, hl, r) {
+      const s = new THREE.Shape();
+      s.moveTo(-hw + r, -hl);
+      s.lineTo(hw - r, -hl);
+      s.absarc(hw - r, -hl + r, r, -Math.PI / 2, 0, false);
+      s.lineTo(hw, hl - r);
+      s.absarc(hw - r, hl - r, r, 0, Math.PI / 2, false);
+      s.lineTo(-hw + r, hl);
+      s.absarc(-hw + r, hl - r, r, Math.PI / 2, Math.PI, false);
+      s.lineTo(-hw, -hl + r);
+      s.absarc(-hw + r, -hl + r, r, Math.PI, Math.PI * 1.5, false);
+      return s;
+    }
+
+    function buildNeonBumperTube(sideSign, endSign, mat) {
+      // Builds a curved neon-tube bumper from mid-table (z=0) around the beveled corner to the goal post
+      const pts = [];
+      const y = 0.2;
+      const xWall = sideSign * (HALF_W + 0.05);
+      const zMid = endSign * 0.06;
+      const zCornerStart = endSign * (HALF_L - CORNER_R);
+      pts.push(new THREE.Vector3(xWall, y, zMid));
+      pts.push(new THREE.Vector3(xWall, y, zCornerStart * 0.5));
+      pts.push(new THREE.Vector3(xWall, y, zCornerStart));
+
+      const cx = sideSign * (HALF_W - CORNER_R);
+      const cz = endSign * (HALF_L - CORNER_R);
+      const arcR = CORNER_R + 0.05;
+      const arcSegs = 12;
+      for (let i = 1; i <= arcSegs; i++) {
+        const t = (i / arcSegs) * (Math.PI / 2);
+        const px = cx + sideSign * Math.cos(t) * arcR;
+        const pz = cz + endSign * Math.sin(t) * arcR;
+        pts.push(new THREE.Vector3(px, y, pz));
+      }
+
+      const zEnd = endSign * (HALF_L + 0.05);
+      pts.push(new THREE.Vector3(sideSign * (HALF_GOAL + 0.04), y, zEnd));
+
+      const curve = new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.08);
+      const tubeGeo = new THREE.TubeGeometry(curve, 44, 0.105, 14, false);
+      return new THREE.Mesh(tubeGeo, mat);
+    }
+
+    function buildDetailedStriker(primaryHex, emissiveHex, domeHex) {
+      const group = new THREE.Group();
+
+      // 1. Weighted vulcanized dark rubber outer impact rim
+      const rubberRim = new THREE.Mesh(
+        new THREE.CylinderGeometry(STRIKER_R, STRIKER_R, 0.16, 40, 1, true),
+        new THREE.MeshStandardMaterial({
+          color: 0x151824,
+          roughness: 0.78,
+          metalness: 0.18,
+          side: THREE.DoubleSide,
+        })
+      );
+      rubberRim.position.y = 0.09;
+      group.add(rubberRim);
+
+      // 2. Chamfered glowing acrylic base body (LatheGeometry profile, bottom-to-top outward normals)
+      const basePts = [
+        new THREE.Vector2(0.001, 0.02),
+        new THREE.Vector2(STRIKER_R - 0.02, 0.02),
+        new THREE.Vector2(STRIKER_R - 0.005, 0.17),
+        new THREE.Vector2(STRIKER_R - 0.08, 0.25),
+        new THREE.Vector2(0.36, 0.26),
+        new THREE.Vector2(0.34, 0.21),
+        new THREE.Vector2(0.001, 0.21),
+      ];
+      const acrylicMat = THREE.MeshPhysicalMaterial
+        ? new THREE.MeshPhysicalMaterial({
+            color: primaryHex,
+            emissive: emissiveHex,
+            emissiveIntensity: 0.85,
+            roughness: 0.12,
+            metalness: 0.25,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.08,
+          })
+        : new THREE.MeshStandardMaterial({
+            color: primaryHex,
+            emissive: emissiveHex,
+            emissiveIntensity: 0.85,
+            roughness: 0.15,
+            metalness: 0.45,
+          });
+      const acrylicBase = new THREE.Mesh(new THREE.LatheGeometry(basePts, 40), acrylicMat);
+      group.add(acrylicBase);
+
+      // 3. Brushed metallic upper collar
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.38, 0.43, 0.07, 36),
+        new THREE.MeshStandardMaterial({
+          color: 0x2a2f3d,
+          roughness: 0.24,
+          metalness: 0.9,
+        })
+      );
+      collar.position.y = 0.26;
+      group.add(collar);
+
+      // 4. Recessed pulsing core light ring
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: primaryHex,
+        emissiveIntensity: 1.45,
+        roughness: 0.1,
+      });
+      const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.032, 12, 36), coreMat);
+      coreRing.rotation.x = Math.PI / 2;
+      coreRing.position.y = 0.255;
+      group.add(coreRing);
+
+      // 5. Ergonomic contoured lathe handle & domed cap
+      const handlePts = [
+        new THREE.Vector2(0.001, 0.28),
+        new THREE.Vector2(0.28, 0.28),
+        new THREE.Vector2(0.21, 0.39),
+        new THREE.Vector2(0.26, 0.5),
+        new THREE.Vector2(0.24, 0.56),
+        new THREE.Vector2(0.15, 0.62),
+        new THREE.Vector2(0.001, 0.64),
+      ];
+      const handleMat = THREE.MeshPhysicalMaterial
+        ? new THREE.MeshPhysicalMaterial({
+            color: domeHex,
+            emissive: primaryHex,
+            emissiveIntensity: 0.35,
+            roughness: 0.16,
+            metalness: 0.45,
+            clearcoat: 0.9,
+          })
+        : new THREE.MeshStandardMaterial({
+            color: domeHex,
+            emissive: primaryHex,
+            emissiveIntensity: 0.35,
+            roughness: 0.2,
+            metalness: 0.5,
+          });
+      const handle = new THREE.Mesh(new THREE.LatheGeometry(handlePts, 36), handleMat);
+      group.add(handle);
+
+      return { group, coreMat };
+    }
+
+    function buildDetailedPuck(glowTex) {
+      const group = new THREE.Group();
+
+      // 1. Machined metallic outer bevel edge
+      const metalEdge = new THREE.Mesh(
+        new THREE.CylinderGeometry(PUCK_R, PUCK_R, 0.15, 36),
+        new THREE.MeshStandardMaterial({
+          color: 0x94a3b8,
+          emissive: 0x0891b2,
+          emissiveIntensity: 0.28,
+          roughness: 0.18,
+          metalness: 0.92,
+        })
+      );
+      group.add(metalEdge);
+
+      // 2. Dark recessed inner carbon dish
+      const dish = new THREE.Mesh(
+        new THREE.CylinderGeometry(PUCK_R * 0.82, PUCK_R * 0.82, 0.162, 32),
+        new THREE.MeshStandardMaterial({
+          color: 0x090d1a,
+          roughness: 0.35,
+          metalness: 0.55,
+        })
+      );
+      group.add(dish);
+
+      // 3. Recessed glowing cyan energy core ring + spinning turbine blades (shows Magnus spin!)
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 1.7,
+        roughness: 0.1,
+      });
+      const coreTorus = new THREE.Mesh(new THREE.TorusGeometry(PUCK_R * 0.62, 0.036, 12, 32), coreMat);
+      coreTorus.rotation.x = Math.PI / 2;
+      coreTorus.position.y = 0.082;
+      group.add(coreTorus);
+
+      const rotor = new THREE.Group();
+      rotor.position.y = 0.085;
+      for (let i = 0; i < 3; i++) {
+        const seg = new THREE.Mesh(
+          new THREE.RingGeometry(PUCK_R * 0.24, PUCK_R * 0.56, 10, 1, (i * Math.PI * 2) / 3, Math.PI * 0.36),
+          new THREE.MeshBasicMaterial({ color: 0x67e8f9, side: THREE.DoubleSide })
+        );
+        seg.rotation.x = -Math.PI / 2;
+        rotor.add(seg);
+      }
+      const centerDot = new THREE.Mesh(
+        new THREE.CylinderGeometry(PUCK_R * 0.17, PUCK_R * 0.17, 0.02, 18),
+        coreMat
+      );
+      rotor.add(centerDot);
+      group.add(rotor);
+
+      // 4. Speed-reactive motion-blur glow aura under the puck
+      const blurMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(PUCK_R * 3.4, PUCK_R * 3.4),
+        new THREE.MeshBasicMaterial({
+          map: glowTex,
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.55,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      blurMesh.rotation.x = -Math.PI / 2;
+      blurMesh.position.y = -0.055;
+      group.add(blurMesh);
+
+      return { group, rotor, coreMat, blurMesh };
+    }
 
     function init3D() {
       if (!window.THREE) return false;
@@ -1973,172 +2626,392 @@
         });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(w, h, false);
+        if ("toneMapping" in renderer && THREE.ACESFilmicToneMapping !== undefined) {
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.12;
+        }
+
+        const maxAniso = renderer.capabilities ? Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1) : 1;
 
         scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x070417);
-        scene.fog = new THREE.FogExp2(0x09051d, 0.018);
+        scene.background = new THREE.Color(0x050312);
+        scene.fog = new THREE.FogExp2(0x060316, 0.017);
 
-        camera = new THREE.PerspectiveCamera(46, w / h, 0.1, 120);
+        camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 130);
         camera.position.set(baseCamPos.x, baseCamPos.y, baseCamPos.z);
-        camera.lookAt(0, 0, 0.3);
+        camera.lookAt(0, 0, 0.35);
 
         raycaster = new THREE.Raycaster();
         tablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-        // Lighting
-        scene.add(new THREE.AmbientLight(0xd8b4fe, 0.85));
-        const cyanLight = new THREE.PointLight(0x22d3ee, 2.4, 24);
-        cyanLight.position.set(0, 4.5, 6.5);
-        scene.add(cyanLight);
-        const magLight = new THREE.PointLight(0xf472b6, 2.4, 24);
-        magLight.position.set(0, 4.5, -6.5);
-        scene.add(magLight);
+        // Overhead ambient + directional metallic rim light
+        scene.add(new THREE.HemisphereLight(0xe0e7ff, 0x13092b, 0.72));
+        const rimDir = new THREE.DirectionalLight(0xf8fafc, 0.65);
+        rimDir.position.set(6, 14, 8);
+        scene.add(rimDir);
 
-        // Dark Glass Table Surface
-        const surfaceGeo = new THREE.PlaneGeometry(HALF_W * 2, HALF_L * 2);
-        const surfaceMat = new THREE.MeshStandardMaterial({
-          color: 0x0b0720,
-          roughness: 0.18,
-          metalness: 0.65,
-        });
-        const surface = new THREE.Mesh(surfaceGeo, surfaceMat);
-        surface.rotation.x = -Math.PI / 2;
-        scene.add(surface);
+        // Arena goal accent lights
+        const arenaCyan = new THREE.PointLight(0x22d3ee, 1.4, 24);
+        arenaCyan.position.set(0, 5.2, 7.6);
+        scene.add(arenaCyan);
+        const arenaMag = new THREE.PointLight(0xf472b6, 1.4, 24);
+        arenaMag.position.set(0, 5.2, -7.6);
+        scene.add(arenaMag);
 
-        // Subtle Grid
-        const grid = new THREE.GridHelper(HALF_L * 2, 16, 0x8b5cf6, 0x1e1646);
-        grid.position.y = 0.01;
-        grid.scale.x = HALF_W / HALF_L;
-        scene.add(grid);
+        // Dynamic real-time moving point lights attached to puck & both strikers!
+        puckLight = new THREE.PointLight(0x67e8f9, 2.8, 7.8, 1.8);
+        puckLight.position.set(0, 0.6, 0);
+        scene.add(puckLight);
 
-        // Center Line & Circle
-        const lineMat = new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.55 });
-        const centerLine = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2, 0.08), lineMat);
-        centerLine.rotation.x = -Math.PI / 2;
-        centerLine.position.y = 0.02;
-        scene.add(centerLine);
+        playerLight = new THREE.PointLight(0x22d3ee, 2.1, 6.8, 1.8);
+        playerLight.position.set(0, 0.85, 5.8);
+        scene.add(playerLight);
 
-        const centerRing = new THREE.Mesh(
-          new THREE.RingGeometry(1.45, 1.54, 48),
-          new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
-        );
-        centerRing.rotation.x = -Math.PI / 2;
-        centerRing.position.y = 0.02;
-        scene.add(centerRing);
+        aiLight = new THREE.PointLight(0xf472b6, 2.1, 6.8, 1.8);
+        aiLight.position.set(0, 0.85, -6.1);
+        scene.add(aiLight);
 
-        // Goal Creases
-        const playerCrease = new THREE.Mesh(
-          new THREE.RingGeometry(HALF_GOAL - 0.06, HALF_GOAL, 32, 1, 0, Math.PI),
-          new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
-        );
-        playerCrease.rotation.x = -Math.PI / 2;
-        playerCrease.rotation.z = Math.PI;
-        playerCrease.position.set(0, 0.02, HALF_L);
-        scene.add(playerCrease);
+        // Procedural textures
+        const subDeckTex = createSubDeckTexture(maxAniso);
+        const microBumpTex = createMicroHoleBumpTexture(maxAniso);
+        const brushedMetalTex = createBrushedMetalTexture();
+        const cyanGlowTex = createRadialGlowTexture("rgba(165, 243, 252, 0.95)", "rgba(34, 211, 238, 0.35)");
 
-        const aiCrease = new THREE.Mesh(
-          new THREE.RingGeometry(HALF_GOAL - 0.06, HALF_GOAL, 32, 1, 0, Math.PI),
-          new THREE.MeshBasicMaterial({ color: 0xf472b6, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
-        );
-        aiCrease.rotation.x = -Math.PI / 2;
-        aiCrease.position.set(0, 0.02, -HALF_L);
-        scene.add(aiCrease);
-
-        // Neon Side Rails (cyan-to-magenta gradient feel)
-        const railMatCyan = new THREE.MeshStandardMaterial({
-          color: 0x22d3ee,
-          emissive: 0x06b6d4,
-          emissiveIntensity: 0.9,
-        });
-        const railMatMag = new THREE.MeshStandardMaterial({
-          color: 0xf472b6,
-          emissive: 0xdb2777,
-          emissiveIntensity: 0.9,
-        });
-        const sideWallGeo = new THREE.BoxGeometry(0.18, 0.42, HALF_L);
-        [-HALF_W - 0.09, HALF_W + 0.09].forEach((x) => {
-          const bot = new THREE.Mesh(sideWallGeo, railMatCyan);
-          bot.position.set(x, 0.21, HALF_L / 2);
-          scene.add(bot);
-          const top = new THREE.Mesh(sideWallGeo, railMatMag);
-          top.position.set(x, 0.21, -HALF_L / 2);
-          scene.add(top);
-        });
-
-        // End Goal Posts (outside goal opening)
-        const postW = HALF_W - HALF_GOAL;
-        const postGeo = new THREE.BoxGeometry(postW, 0.42, 0.18);
-        [-1, 1].forEach((side) => {
-          const cx = side * (HALF_GOAL + postW / 2);
-          const pPost = new THREE.Mesh(postGeo, railMatCyan);
-          pPost.position.set(cx, 0.21, HALF_L + 0.09);
-          scene.add(pPost);
-          const aPost = new THREE.Mesh(postGeo, railMatMag);
-          aPost.position.set(cx, 0.21, -HALF_L - 0.09);
-          scene.add(aPost);
-        });
-
-        // Player Striker (Cyan Glass)
-        playerMesh = new THREE.Group();
-        const pBase = new THREE.Mesh(
-          new THREE.CylinderGeometry(STRIKER_R, STRIKER_R, 0.24, 32),
+        // Layer 1: Recessed etched hex-grid + micro-hole sub-deck
+        const innerShape = createRoundedRectShape(HALF_W, HALF_L, CORNER_R);
+        const subDeckGeo = new THREE.PlaneGeometry(HALF_W * 2, HALF_L * 2);
+        const subDeck = new THREE.Mesh(
+          subDeckGeo,
           new THREE.MeshStandardMaterial({
-            color: 0x22d3ee,
-            emissive: 0x0891b2,
-            emissiveIntensity: 0.95,
-            roughness: 0.15,
-            metalness: 0.6,
+            map: subDeckTex,
+            roughness: 0.42,
+            metalness: 0.35,
           })
         );
-        pBase.position.y = 0.12;
-        const pKnob = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.22, 0.28, 0.36, 24),
-          new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x22d3ee, emissiveIntensity: 0.5 })
+        subDeck.rotation.x = -Math.PI / 2;
+        subDeck.position.y = -0.035;
+        scene.add(subDeck);
+
+        // Layer 2: Multi-layered clearcoated smoked glass top playing surface
+        const glassGeo = new THREE.ShapeGeometry(innerShape, 24);
+        const glassMat = THREE.MeshPhysicalMaterial
+          ? new THREE.MeshPhysicalMaterial({
+              color: 0x09081c,
+              roughness: 0.085,
+              metalness: 0.14,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.05,
+              reflectivity: 0.95,
+              bumpMap: microBumpTex,
+              bumpScale: 0.0035,
+              transparent: true,
+              opacity: 0.56,
+            })
+          : new THREE.MeshStandardMaterial({
+              color: 0x09081c,
+              roughness: 0.12,
+              metalness: 0.55,
+              bumpMap: microBumpTex,
+              bumpScale: 0.0035,
+              transparent: true,
+              opacity: 0.62,
+            });
+        const smokedGlass = new THREE.Mesh(glassGeo, glassMat);
+        smokedGlass.rotation.x = -Math.PI / 2;
+        smokedGlass.position.y = 0.004;
+        scene.add(smokedGlass);
+
+        // Brushed Metallic Outer Chassis Rails (left & right C-rails wrapping corners, leaving goal mouths open!)
+        const chassisMat = new THREE.MeshStandardMaterial({
+          color: 0x2a2f3f,
+          roughnessMap: brushedMetalTex,
+          bumpMap: brushedMetalTex,
+          bumpScale: 0.008,
+          roughness: 0.28,
+          metalness: 0.88,
+        });
+
+        [-1, 1].forEach((s) => {
+          const railShape = new THREE.Shape();
+          const inW = HALF_W + 0.06;
+          const inL = HALF_L + 0.06;
+          const inR = CORNER_R + 0.04;
+          const outW = HALF_W + 0.56;
+          const outL = HALF_L + 0.56;
+          const outR = CORNER_R + 0.46;
+          const gX = s * HALF_GOAL;
+
+          // Trace inner contour from -Y to +Y, then outer contour back from +Y to -Y
+          railShape.moveTo(gX, -inL);
+          railShape.lineTo(s * (inW - inR), -inL);
+          railShape.quadraticCurveTo(s * inW, -inL, s * inW, -inL + inR);
+          railShape.lineTo(s * inW, inL - inR);
+          railShape.quadraticCurveTo(s * inW, inL, s * (inW - inR), inL);
+          railShape.lineTo(gX, inL);
+          railShape.lineTo(gX, outL);
+          railShape.lineTo(s * (outW - outR), outL);
+          railShape.quadraticCurveTo(s * outW, outL, s * outW, outL - outR);
+          railShape.lineTo(s * outW, -outL + outR);
+          railShape.quadraticCurveTo(s * outW, -outL, s * (outW - outR), -outL);
+          railShape.lineTo(gX, -outL);
+          railShape.closePath();
+
+          const railGeo = new THREE.ExtrudeGeometry(railShape, {
+            depth: 0.32,
+            bevelEnabled: true,
+            bevelThickness: 0.04,
+            bevelSize: 0.035,
+            bevelSegments: 2,
+            curveSegments: 16,
+          });
+          const railMesh = new THREE.Mesh(railGeo, chassisMat);
+          railMesh.rotation.x = -Math.PI / 2;
+          railMesh.position.y = -0.04;
+          scene.add(railMesh);
+        });
+
+        // Recessed Glowing Goal Pockets (Player @ +HALF_L, AI @ -HALF_L)
+        playerPocketGlowMat = new THREE.MeshStandardMaterial({
+          color: 0x67e8f9,
+          emissive: 0x22d3ee,
+          emissiveIntensity: 1.5,
+        });
+        aiPocketGlowMat = new THREE.MeshStandardMaterial({
+          color: 0xf9a8d4,
+          emissive: 0xf472b6,
+          emissiveIntensity: 1.5,
+        });
+
+        [
+          { zSign: 1, glowMat: playerPocketGlowMat },
+          { zSign: -1, glowMat: aiPocketGlowMat },
+        ].forEach(({ zSign, glowMat }) => {
+          const pocketGroup = new THREE.Group();
+          // Sunken dark goal trough
+          const pit = new THREE.Mesh(
+            new THREE.BoxGeometry(HALF_GOAL * 2, 0.14, 0.72),
+            new THREE.MeshStandardMaterial({ color: 0x04030c, roughness: 0.6, metalness: 0.4 })
+          );
+          pit.position.set(0, -0.08, zSign * (HALF_L + 0.34));
+          pocketGroup.add(pit);
+
+          // Brushed metal goal hood arch
+          const hood = new THREE.Mesh(
+            new THREE.BoxGeometry(HALF_GOAL * 2 + 0.36, 0.12, 0.56),
+            chassisMat
+          );
+          hood.position.set(0, 0.4, zSign * (HALF_L + 0.36));
+          pocketGroup.add(hood);
+
+          // Glowing back-pocket neon sensor bar
+          const glowBar = new THREE.Mesh(
+            new THREE.BoxGeometry(HALF_GOAL * 1.92, 0.2, 0.08),
+            glowMat
+          );
+          glowBar.position.set(0, 0.15, zSign * (HALF_L + 0.6));
+          pocketGroup.add(glowBar);
+
+          // Goal line laser strip
+          const goalLaser = new THREE.Mesh(
+            new THREE.PlaneGeometry(HALF_GOAL * 1.96, 0.06),
+            new THREE.MeshBasicMaterial({
+              color: zSign > 0 ? 0x22d3ee : 0xf472b6,
+              transparent: true,
+              opacity: 0.75,
+              side: THREE.DoubleSide,
+            })
+          );
+          goalLaser.rotation.x = -Math.PI / 2;
+          goalLaser.position.set(0, 0.012, zSign * HALF_L);
+          pocketGroup.add(goalLaser);
+
+          scene.add(pocketGroup);
+        });
+
+        // Curved Neon-Tube Bumpers with Real Corner Bevels (Cyan Player Side, Magenta AI Side)
+        railMatCyan = new THREE.MeshStandardMaterial({
+          color: 0x67e8f9,
+          emissive: 0x06b6d4,
+          emissiveIntensity: 1.45,
+          roughness: 0.15,
+          metalness: 0.3,
+        });
+        railMatMag = new THREE.MeshStandardMaterial({
+          color: 0xf9a8d4,
+          emissive: 0xdb2777,
+          emissiveIntensity: 1.45,
+          roughness: 0.15,
+          metalness: 0.3,
+        });
+
+        scene.add(buildNeonBumperTube(-1, 1, railMatCyan));
+        scene.add(buildNeonBumperTube(1, 1, railMatCyan));
+        scene.add(buildNeonBumperTube(-1, -1, railMatMag));
+        scene.add(buildNeonBumperTube(1, -1, railMatMag));
+
+        // Translucent Acrylic Side Guardrails + Fiber-Optic Top Trim
+        const guardLen = (HALF_L - CORNER_R) * 1.92;
+        const guardGeo = new THREE.BoxGeometry(0.05, 0.56, guardLen);
+        const guardMat = THREE.MeshPhysicalMaterial
+          ? new THREE.MeshPhysicalMaterial({
+              color: 0xc4b5fd,
+              roughness: 0.06,
+              metalness: 0.05,
+              clearcoat: 1.0,
+              transparent: true,
+              opacity: 0.18,
+            })
+          : new THREE.MeshStandardMaterial({
+              color: 0xc4b5fd,
+              roughness: 0.1,
+              transparent: true,
+              opacity: 0.18,
+            });
+        const trimGeo = new THREE.BoxGeometry(0.06, 0.03, guardLen);
+        const trimMat = new THREE.MeshBasicMaterial({
+          color: 0xa78bfa,
+          transparent: true,
+          opacity: 0.55,
+        });
+        [-1, 1].forEach((s) => {
+          const gx = s * (HALF_W + 0.24);
+          const guard = new THREE.Mesh(guardGeo, guardMat);
+          guard.position.set(gx, 0.54, 0);
+          scene.add(guard);
+          const trim = new THREE.Mesh(trimGeo, trimMat);
+          trim.position.set(gx, 0.83, 0);
+          scene.add(trim);
+        });
+
+        // Arena Environment 1: Pulsing Floor Grid Beneath the Table
+        const floorCanvas = document.createElement("canvas");
+        floorCanvas.width = 512;
+        floorCanvas.height = 512;
+        const fg = floorCanvas.getContext("2d");
+        fg.fillStyle = "#03010a";
+        fg.fillRect(0, 0, 512, 512);
+        fg.strokeStyle = "rgba(139, 92, 246, 0.34)";
+        fg.lineWidth = 2;
+        for (let i = 0; i <= 512; i += 64) {
+          fg.beginPath();
+          fg.moveTo(i, 0);
+          fg.lineTo(i, 512);
+          fg.stroke();
+          fg.beginPath();
+          fg.moveTo(0, i);
+          fg.lineTo(512, i);
+          fg.stroke();
+        }
+        const floorTex = new THREE.CanvasTexture(floorCanvas);
+        floorTex.wrapS = THREE.RepeatWrapping;
+        floorTex.wrapT = THREE.RepeatWrapping;
+        floorTex.repeat.set(7, 7);
+        floorGridMat = new THREE.MeshBasicMaterial({
+          map: floorTex,
+          transparent: true,
+          opacity: 0.42,
+        });
+        const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 46), floorGridMat);
+        floorMesh.rotation.x = -Math.PI / 2;
+        floorMesh.position.y = -1.75;
+        scene.add(floorMesh);
+
+        // Arena Environment 2: Floating Dust / Energy Motes around the table
+        const moteCount = 84;
+        const moteGeo = new THREE.BufferGeometry();
+        const motePos = new Float32Array(moteCount * 3);
+        const moteCol = new Float32Array(moteCount * 3);
+        dustBasePositions = new Float32Array(moteCount * 4);
+        for (let i = 0; i < moteCount; i++) {
+          const bx = (Math.random() - 0.5) * 20;
+          const by = -0.4 + Math.random() * 5.6;
+          const bz = (Math.random() - 0.5) * 24;
+          dustBasePositions[i * 4] = bx;
+          dustBasePositions[i * 4 + 1] = by;
+          dustBasePositions[i * 4 + 2] = bz;
+          dustBasePositions[i * 4 + 3] = Math.random() * Math.PI * 2;
+          motePos[i * 3] = bx;
+          motePos[i * 3 + 1] = by;
+          motePos[i * 3 + 2] = bz;
+          const isCyan = i % 2 === 0;
+          moteCol[i * 3] = isCyan ? 0.2 : 0.95;
+          moteCol[i * 3 + 1] = isCyan ? 0.88 : 0.45;
+          moteCol[i * 3 + 2] = isCyan ? 0.96 : 0.75;
+        }
+        moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+        moteGeo.setAttribute("color", new THREE.BufferAttribute(moteCol, 3));
+        dustPoints = new THREE.Points(
+          moteGeo,
+          new THREE.PointsMaterial({
+            size: 0.14,
+            map: cyanGlowTex,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.7,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
         );
-        pKnob.position.y = 0.36;
-        playerMesh.add(pBase, pKnob);
+        scene.add(dustPoints);
+
+        // Multi-Part High-Detail Strikers
+        const pStriker = buildDetailedStriker(0x22d3ee, 0x0891b2, 0xe0f2fe);
+        playerMesh = pStriker.group;
+        playerCoreMat = pStriker.coreMat;
         scene.add(playerMesh);
 
-        // AI Striker (Pink / Magenta)
-        aiMesh = new THREE.Group();
-        const aBase = new THREE.Mesh(
-          new THREE.CylinderGeometry(STRIKER_R, STRIKER_R, 0.24, 32),
-          new THREE.MeshStandardMaterial({
-            color: 0xf472b6,
-            emissive: 0xdb2777,
-            emissiveIntensity: 0.95,
-            roughness: 0.15,
-            metalness: 0.6,
-          })
-        );
-        aBase.position.y = 0.12;
-        const aKnob = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.22, 0.28, 0.36, 24),
-          new THREE.MeshStandardMaterial({ color: 0xfce7f3, emissive: 0xf472b6, emissiveIntensity: 0.5 })
-        );
-        aKnob.position.y = 0.36;
-        aiMesh.add(aBase, aKnob);
+        const aStriker = buildDetailedStriker(0xf472b6, 0xdb2777, 0xfce7f3);
+        aiMesh = aStriker.group;
+        aiCoreMat = aStriker.coreMat;
         scene.add(aiMesh);
 
-        // Electric Cyan Puck
-        puckMesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(PUCK_R, PUCK_R, 0.18, 28),
-          new THREE.MeshStandardMaterial({
-            color: 0x67e8f9,
-            emissive: 0x22d3ee,
-            emissiveIntensity: 1.25,
-            roughness: 0.12,
-            metalness: 0.5,
-          })
-        );
+        // High-Detail Layered Neon Puck
+        const builtPuck = buildDetailedPuck(cyanGlowTex);
+        puckMesh = builtPuck.group;
+        puckRotor = builtPuck.rotor;
+        puckCoreMat = builtPuck.coreMat;
+        puckBlurMesh = builtPuck.blurMesh;
         puckMesh.position.y = 0.09;
         scene.add(puckMesh);
 
-        // Trail & Spark geometry helpers
-        sparkGeo = new THREE.SphereGeometry(0.08, 8, 8);
-        sparkMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
-        trailGeo = new THREE.CylinderGeometry(PUCK_R * 0.78, PUCK_R * 0.78, 0.06, 20);
-        trailMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.45 });
+        // Continuous 3D Light Ribbon Trail (pre-allocated triangle strip BufferGeometry)
+        ribbonGeo = new THREE.BufferGeometry();
+        ribbonPositions = new Float32Array(TRAIL_LEN * 2 * 3);
+        ribbonColors = new Float32Array(TRAIL_LEN * 2 * 3);
+        const ribbonIndices = [];
+        for (let i = 0; i < TRAIL_LEN - 1; i++) {
+          const a = i * 2;
+          const b = a + 1;
+          const c = a + 2;
+          const d = a + 3;
+          ribbonIndices.push(a, b, c, b, d, c);
+        }
+        ribbonGeo.setAttribute("position", new THREE.BufferAttribute(ribbonPositions, 3));
+        ribbonGeo.setAttribute("color", new THREE.BufferAttribute(ribbonColors, 3));
+        ribbonGeo.setIndex(ribbonIndices);
+        ribbonMesh = new THREE.Mesh(
+          ribbonGeo,
+          new THREE.MeshBasicMaterial({
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.85,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        ribbonMesh.frustumCulled = false;
+        scene.add(ribbonMesh);
+
+        // Spark & Rail Flash Wave reusable geometries
+        sparkGeo = new THREE.BoxGeometry(0.065, 0.065, 0.24);
+        sparkBaseMat = new THREE.MeshBasicMaterial({
+          color: 0x67e8f9,
+          transparent: true,
+          opacity: 1,
+          blending: THREE.AdditiveBlending,
+        });
+        railWaveGeo = new THREE.BoxGeometry(0.28, 0.26, 1.35);
 
         canvas3d.hidden = false;
         canvas2d.hidden = true;
@@ -2193,7 +3066,7 @@
 
     window.addEventListener("resize", handleResize);
 
-    // Strictly map pointer inside #hockey-viewport to table XZ coordinates
+    // Strictly map pointer inside #hockey-viewport to table XZ coordinates (clamped to player's half)
     function updatePlayerTargetFromPointer(clientX, clientY) {
       const rect = viewport.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
@@ -2217,9 +3090,8 @@
         wz = (ny - 0.5) * (HALF_L * 2);
       }
 
-      // Clamp strictly within player's bottom half
-      player.targetX = Math.max(-HALF_W + STRIKER_R, Math.min(HALF_W - STRIKER_R, wx));
-      player.targetZ = Math.max(STRIKER_R + 0.08, Math.min(HALF_L - STRIKER_R, wz));
+      player.targetX = clamp(wx, -HALF_W + STRIKER_R, HALF_W - STRIKER_R);
+      player.targetZ = clamp(wz, STRIKER_R + 0.08, HALF_L - STRIKER_R);
     }
 
     let pointerActive = false;
@@ -2255,161 +3127,350 @@
       playerScore = 0;
       aiScore = 0;
       streak = 0;
-      resetRound(true);
-      state = "running";
+      hitStopFrames = 0;
+      goalZoomAmount = 0;
+      railStrobeTimer = 0;
+      goalFlashEl.classList.remove("is-showing", "is-ai-goal");
       overlayEl.classList.add("is-hidden");
+      preparePuckDrop(true, true);
+      state = prefersReducedMotion ? "running" : "puckdrop";
+      stateTimer = prefersReducedMotion ? 0 : 0.38;
       lastTs = performance.now();
       syncHud();
       if (!rafId) rafId = requestAnimationFrame(loop);
     }
 
     function handleGoalScored(scorer) {
-      playSfx("goal", 1);
-      triggerShake(0.45, 0.28);
-      goalFlashEl.textContent = scorer === "player" ? "PLAYER GOAL!" : "AI GOAL!";
-      goalFlashEl.classList.add("is-showing");
-      setTimeout(() => goalFlashEl.classList.remove("is-showing"), 650);
+      const shotMph = Math.max(24, getCurrentMph());
+      const isPlayer = scorer === "player";
+      playSfx("goal", isPlayer ? 1.0 : 0.4);
+      triggerShake(0.42, 0.3);
 
-      if (scorer === "player") {
+      if (isPlayer) {
         playerScore++;
         streak++;
         if (streak > bestStreak) {
           bestStreak = streak;
           safeStorageSet(STORAGE_KEYS.bestStreak, bestStreak);
         }
-        spawnShockwave(0, -HALF_L, "#22d3ee", 4.5);
-        spawnSparks(puck.x, -HALF_L, "#22d3ee", 22, 1.3);
       } else {
         aiScore++;
         streak = 0;
-        spawnShockwave(0, HALF_L, "#f472b6", 4.5);
-        spawnSparks(puck.x, HALF_L, "#f472b6", 22, 1.3);
       }
 
+      const goalZ = isPlayer ? -HALF_L : HALF_L;
+      const fxCol = isPlayer ? "#22d3ee" : "#f472b6";
+      spawnShockwave(puck.x, goalZ, fxCol, 5.2, 11);
+      spawnShockwave(0, goalZ, "#ffffff", 3.6, 14);
+      spawnSparks(puck.x, goalZ, fxCol, 28, 1.35, 0, isPlayer ? 1 : -1);
+      spawnRailWave(0, goalZ, fxCol, 1.4);
+
+      railStrobeTimer = prefersReducedMotion ? 0 : 0.72;
+      railStrobeColor = isPlayer ? 0x22d3ee : 0xf472b6;
+      goalZoomTargetZ = isPlayer ? -3.4 : 3.4;
+
+      // Holographic GOAL! flash with MPH & streak readout
+      goalFlashEl.classList.toggle("is-ai-goal", !isPlayer);
+      const subText = isPlayer
+        ? `${shotMph} MPH SHOT • STREAK x${streak}`
+        : `${shotMph} MPH • DEFEND YOUR CREASE`;
+      goalFlashEl.innerHTML = `<span>${isPlayer ? "PLAYER GOAL!" : "AI GOAL!"}</span><small>${subText}</small>`;
+      goalFlashEl.classList.add("is-showing");
+      if (goalFlashTimeout) clearTimeout(goalFlashTimeout);
+      goalFlashTimeout = setTimeout(() => {
+        goalFlashEl.classList.remove("is-showing");
+      }, 880);
+
       syncHud();
+      nextServeToPlayer = !isPlayer;
 
       if (playerScore >= WIN_SCORE || aiScore >= WIN_SCORE) {
         state = "gameover";
+        goalZoomAmount = 0;
         const won = playerScore >= WIN_SCORE;
-        overlayTitle.textContent = won ? "Victory! You Dominated" : "AI Wins This Round";
+        overlayTitle.textContent = won ? "Victory! You Dominated" : "AI Wins This Match";
         overlayText.textContent = `Final Score: ${playerScore} – ${aiScore} • Best Streak: ${bestStreak}`;
         startBtn.textContent = "Play Again";
         overlayEl.classList.remove("is-hidden");
       } else {
-        state = "goalpause";
-        goalPauseTimer = 0.85;
-        resetRound(scorer === "ai");
+        // Slow-mo puck entry zoom inside recessed goal pocket, followed by kickoff puck drop
+        state = "goalcelebrate";
+        stateTimer = prefersReducedMotion ? 0.45 : 0.68;
       }
     }
 
-    function resolveStrikerCollision(striker, colorHex) {
-      const dx = puck.x - striker.x;
-      const dz = puck.z - striker.z;
-      const dist = Math.hypot(dx, dz);
+    /* ==================== PREDICTIVE BANK-SHOT AI & 10-SUBSTEP SWEPT PHYSICS ==================== */
+    function predictPuckXAtZ(targetZ, maxBounces) {
+      if (Math.abs(puck.vz) < 0.4) return puck.x;
+      const dtTravel = (targetZ - puck.z) / puck.vz;
+      if (dtTravel <= 0 || dtTravel > 2.2) return puck.x;
+
+      const minX = -HALF_W + PUCK_R;
+      const maxX = HALF_W - PUCK_R;
+      const span = maxX - minX;
+
+      // Include first-order Magnus curve drift
+      const curveAccelX = -puck.vz * puck.spin * 0.24;
+      const rawX = puck.x + puck.vx * dtTravel + 0.5 * curveAccelX * dtTravel * dtTravel;
+
+      if (maxBounces <= 0) {
+        return clamp(rawX, minX, maxX);
+      }
+
+      // Fold trajectory across side walls up to maxBounces
+      const shifted = rawX - minX;
+      const bounces = Math.abs(Math.floor(shifted / span));
+      if (bounces > maxBounces) {
+        return clamp(puck.x + puck.vx * Math.min(dtTravel, 0.38), minX, maxX);
+      }
+      const mod = ((shifted % span) + span) % span;
+      return bounces % 2 === 0 ? minX + mod : maxX - mod;
+    }
+
+    function updateAiStriker(dt) {
+      const cfg = DIFFICULTY_CFG[difficulty] || DIFFICULTY_CFG.normal;
+      let targetX = puck.x * 0.32;
+      let targetZ = -6.25;
+      let desiredMaxSpeed = cfg.maxSpeed;
+
+      const puckSpeed = Math.hypot(puck.vx, puck.vz);
+      const puckInAiHalf = puck.z < -0.15;
+      const puckHeadingToAi = puck.vz < -0.75;
+
+      if (puckInAiHalf) {
+        const inAiCorner = Math.abs(puck.x) > HALF_W - CORNER_R - 0.55 && puck.z < -HALF_L + CORNER_R + 1.1;
+        const behindAi = puck.z < ai.z - 0.18;
+
+        if (inAiCorner) {
+          // Corner-clearing logic: swing slightly wider/deeper so AI clears forward along boards, never into own net
+          targetX = puck.x + Math.sign(puck.x) * 0.38;
+          targetZ = Math.max(-HALF_L + STRIKER_R + 0.08, puck.z - 0.52);
+        } else if (behindAi) {
+          // Recover around the side of the puck without own-goaling
+          const sideOffset = puck.x >= 0 ? -1.05 : 1.05;
+          targetX = clamp(puck.x + sideOffset, -HALF_W + STRIKER_R, HALF_W - STRIKER_R);
+          targetZ = Math.max(-HALF_L + STRIKER_R + 0.08, puck.z - 0.72);
+          desiredMaxSpeed = cfg.lungeSpeed;
+        } else if (puckSpeed < 17 || cfg.attackBias > 0.7) {
+          // Line up behind the puck to aim away from the player's current X position
+          const openGoalX = (player.x > 0 ? -0.95 : 0.95) + ai.aimSeed * cfg.aimSpread;
+          const dxGoal = openGoalX - puck.x;
+          const dzGoal = HALF_L - puck.z;
+          const dLen = Math.hypot(dxGoal, dzGoal) || 1;
+          const strikeDist = STRIKER_R + PUCK_R - 0.08;
+
+          targetX = puck.x - (dxGoal / dLen) * (strikeDist * 0.45) + puck.vx * 0.05;
+          targetZ = Math.min(-STRIKER_R - 0.12, puck.z + 0.22);
+          desiredMaxSpeed = cfg.lungeSpeed;
+        } else {
+          // Fast incoming shot inside AI half: block on goal-puck line
+          const predX = predictPuckXAtZ(-5.9, cfg.predictBounces);
+          targetX = predX * 0.85;
+          targetZ = -5.95;
+          desiredMaxSpeed = cfg.lungeSpeed;
+        }
+      } else if (puckHeadingToAi) {
+        // Predictive bank-shot interception at defense line
+        const interceptZ = -5.85 + cfg.attackBias * 0.55;
+        targetX = predictPuckXAtZ(interceptZ, cfg.predictBounces);
+        targetZ = interceptZ;
+      }
+
+      targetX = clamp(targetX, -HALF_W + STRIKER_R, HALF_W - STRIKER_R);
+      targetZ = clamp(targetZ, -HALF_L + STRIKER_R + 0.06, -STRIKER_R - 0.1);
+
+      // Smooth spring-acceleration curves (no robotic instant velocity jumps)
+      const toX = targetX - ai.x;
+      const toZ = targetZ - ai.z;
+      const dist = Math.hypot(toX, toZ);
+      let desiredVx = 0;
+      let desiredVz = 0;
+      if (dist > 0.002) {
+        const arriveScale = Math.min(1, dist / 0.65);
+        const spd = desiredMaxSpeed * arriveScale;
+        desiredVx = (toX / dist) * spd;
+        desiredVz = (toZ / dist) * spd;
+      }
+
+      const dvx = desiredVx - ai.vx;
+      const dvz = desiredVz - ai.vz;
+      const dv = Math.hypot(dvx, dvz);
+      const maxDeltaV = cfg.maxAccel * dt;
+      if (dv > maxDeltaV && dv > 0) {
+        ai.vx += (dvx / dv) * maxDeltaV;
+        ai.vz += (dvz / dv) * maxDeltaV;
+      } else {
+        ai.vx = desiredVx;
+        ai.vz = desiredVz;
+      }
+
+      ai.prevX = ai.x;
+      ai.prevZ = ai.z;
+      ai.x = clamp(ai.x + ai.vx * dt, -HALF_W + STRIKER_R, HALF_W - STRIKER_R);
+      ai.z = clamp(ai.z + ai.vz * dt, -HALF_L + STRIKER_R + 0.06, -STRIKER_R - 0.1);
+      ai.vx = (ai.x - ai.prevX) / Math.max(dt, 0.0005);
+      ai.vz = (ai.z - ai.prevZ) / Math.max(dt, 0.0005);
+    }
+
+    function resolveSweptStrikerCollision(striker, subFrac, prevPuckX, prevPuckZ, colorHex, isPlayerStriker) {
+      // Continuous interpolated striker position at this exact sub-step
+      const sx = striker.prevX + (striker.x - striker.prevX) * subFrac;
+      const sz = striker.prevZ + (striker.z - striker.prevZ) * subFrac;
       const minDist = PUCK_R + STRIKER_R;
-      if (dist >= minDist || dist === 0) return;
+
+      // Swept closest point on puck sub-step segment [prevPuck -> puck] to striker center (sx, sz)
+      const segX = puck.x - prevPuckX;
+      const segZ = puck.z - prevPuckZ;
+      const segLenSq = segX * segX + segZ * segZ;
+      let checkX = puck.x;
+      let checkZ = puck.z;
+      if (segLenSq > 1e-7) {
+        const t = clamp(((sx - prevPuckX) * segX + (sz - prevPuckZ) * segZ) / segLenSq, 0, 1);
+        const cx = prevPuckX + segX * t;
+        const cz = prevPuckZ + segZ * t;
+        if (Math.hypot(cx - sx, cz - sz) < minDist) {
+          checkX = cx;
+          checkZ = cz;
+        }
+      }
+
+      let dx = checkX - sx;
+      let dz = checkZ - sz;
+      let dist = Math.hypot(dx, dz);
+      if (dist >= minDist) return false;
+
+      if (dist < 1e-5) {
+        dx = 0;
+        dz = isPlayerStriker ? -1 : 1;
+        dist = 1;
+      }
 
       const nx = dx / dist;
       const nz = dz / dist;
-      const overlap = minDist - dist;
-      puck.x += nx * (overlap + 0.01);
-      puck.z += nz * (overlap + 0.01);
+      puck.x = sx + nx * (minDist + 0.006);
+      puck.z = sz + nz * (minDist + 0.006);
 
-      const relVx = puck.vx - striker.vx;
-      const relVz = puck.vz - striker.vz;
+      // Effective striker velocity with subtle acceleration punch boost
+      const accelBoost = isPlayerStriker ? 1 + Math.min(0.18, Math.hypot(player.ax, player.az) / 950) : 1.04;
+      const svx = striker.vx * accelBoost;
+      const svz = striker.vz * accelBoost;
+
+      const relVx = puck.vx - svx;
+      const relVz = puck.vz - svz;
       const velAlongNormal = relVx * nx + relVz * nz;
 
       if (velAlongNormal < 0) {
-        const restitution = 1.06;
-        puck.vx -= (1 + restitution) * velAlongNormal * nx;
-        puck.vz -= (1 + restitution) * velAlongNormal * nz;
+        const restitution = 0.94;
+        const impulse = -(1 + restitution) * velAlongNormal;
+        puck.vx += impulse * nx;
+        puck.vz += impulse * nz;
 
-        // Tangential spin transfer
-        const tangentVel = striker.vx * -nz + striker.vz * nx;
-        puck.spin = Math.max(-2.4, Math.min(2.4, puck.spin + tangentVel * 0.14));
+        // Tangential slice -> Magnus spin + angled tangential bite
+        const tx = -nz;
+        const tz = nx;
+        const relTangent = relVx * tx + relVz * tz;
+        puck.vx -= relTangent * 0.16 * tx;
+        puck.vz -= relTangent * 0.16 * tz;
+        puck.spin = clamp(puck.spin - relTangent * 0.24, -4.8, 4.8);
 
-        const spd = Math.hypot(puck.vx, puck.vz);
-        if (spd > MAX_PUCK_SPEED) {
-          puck.vx = (puck.vx / spd) * MAX_PUCK_SPEED;
-          puck.vz = (puck.vz / spd) * MAX_PUCK_SPEED;
+        const postSpd = Math.hypot(puck.vx, puck.vz);
+        if (postSpd > MAX_PUCK_SPEED) {
+          puck.vx = (puck.vx / postSpd) * MAX_PUCK_SPEED;
+          puck.vz = (puck.vz / postSpd) * MAX_PUCK_SPEED;
         }
 
-        const impactNorm = Math.min(1, Math.abs(velAlongNormal) / 22);
+        const postMph = Math.hypot(puck.vx, puck.vz) * MPH_SCALE;
+        const impactNorm = clamp(Math.abs(velAlongNormal) / 28, 0.08, 1.15);
+
+        striker.pulse = 1.0;
+        if (!isPlayerStriker) ai.aimSeed = (Math.random() - 0.5) * 2;
+
         playSfx("hit", impactNorm);
-        spawnSparks(puck.x - nx * PUCK_R, puck.z - nz * PUCK_R, colorHex, 10 + Math.round(impactNorm * 10), 0.8 + impactNorm * 0.7);
-        spawnShockwave(puck.x, puck.z, colorHex, 1.5 + impactNorm * 1.4);
-        if (impactNorm > 0.55) triggerShake(0.18 * impactNorm, 0.12);
+        const contactX = sx + nx * STRIKER_R;
+        const contactZ = sz + nz * STRIKER_R;
+        spawnSparks(
+          contactX,
+          contactZ,
+          colorHex,
+          12 + Math.round(impactNorm * 18),
+          0.85 + impactNorm * 0.85,
+          puck.vx,
+          puck.vz
+        );
+        spawnShockwave(contactX, contactZ, colorHex, 1.6 + impactNorm * 1.9, 10 + impactNorm * 5);
+
+        // Extreme power smash (>120 MPH): 1–2 frame micro hit-stop + double shockwave + camera shake
+        if (postMph >= 120 && !prefersReducedMotion) {
+          hitStopFrames = Math.max(hitStopFrames, postMph >= 156 ? 2 : 1);
+          spawnShockwave(contactX, contactZ, "#ffffff", 2.9 + impactNorm * 1.4, 15);
+          triggerShake(0.16 + impactNorm * 0.18, 0.18);
+        } else if (impactNorm > 0.48) {
+          triggerShake(0.12 * impactNorm, 0.11);
+        }
       }
+      return true;
     }
 
     function stepPhysics(dt) {
-      // Smoothly move player striker toward clamped target & measure velocity
-      const prevPx = player.x;
-      const prevPz = player.z;
-      const follow = Math.min(1, dt * 26);
-      player.x += (player.targetX - player.x) * follow;
-      player.z += (player.targetZ - player.z) * follow;
-      player.vx = (player.x - prevPx) / Math.max(dt, 0.001);
-      player.vz = (player.z - prevPz) / Math.max(dt, 0.001);
+      // 1. Update player striker with exact velocity + acceleration tracking (clamped for fair explosive flicks)
+      player.prevX = player.x;
+      player.prevZ = player.z;
+      const prevVx = player.vx;
+      const prevVz = player.vz;
 
-      // Smart AI movement (tracks, defends, clears corners without getting stuck)
-      const cfg = DIFFICULTY_CFG[difficulty] || DIFFICULTY_CFG.normal;
-      let aiTargetX = 0;
-      let aiTargetZ = -6.2;
+      const follow = 1 - Math.exp(-dt * 38);
+      let desiredX = player.x + (player.targetX - player.x) * follow;
+      let desiredZ = player.z + (player.targetZ - player.z) * follow;
 
-      if (puck.z < 0.4) {
-        // Puck in AI half: attack or clear corners cleanly
-        const inCorner = Math.abs(puck.x) > 3.2 && puck.z < -5.6;
-        if (inCorner) {
-          aiTargetX = puck.x - Math.sign(puck.x) * 0.55;
-          aiTargetZ = Math.max(-HALF_L + STRIKER_R + 0.1, puck.z - 0.6);
-        } else {
-          aiTargetX = puck.x + puck.vx * cfg.reaction * 0.45;
-          aiTargetZ = Math.min(-STRIKER_R - 0.15, puck.z - (1 - cfg.attackBias) * 1.1);
-        }
-      } else if (puck.vz < -1.5) {
-        // Incoming shot: intercept along predicted X
-        const tToGoal = Math.abs((-5.8 - puck.z) / puck.vz);
-        aiTargetX = puck.x + puck.vx * Math.min(tToGoal, 0.6) * cfg.reaction * 2.6;
-        aiTargetZ = -6.2;
+      let rawVx = (desiredX - player.prevX) / Math.max(dt, 0.0005);
+      let rawVz = (desiredZ - player.prevZ) / Math.max(dt, 0.0005);
+      const rawSpd = Math.hypot(rawVx, rawVz);
+      if (rawSpd > MAX_STRIKER_SPEED) {
+        const s = MAX_STRIKER_SPEED / rawSpd;
+        rawVx *= s;
+        rawVz *= s;
+        desiredX = player.prevX + rawVx * dt;
+        desiredZ = player.prevZ + rawVz * dt;
       }
 
-      aiTargetX = Math.max(-HALF_W + STRIKER_R, Math.min(HALF_W - STRIKER_R, aiTargetX));
-      aiTargetZ = Math.max(-HALF_L + STRIKER_R, Math.min(-STRIKER_R - 0.1, aiTargetZ));
+      player.x = clamp(desiredX, -HALF_W + STRIKER_R, HALF_W - STRIKER_R);
+      player.z = clamp(desiredZ, STRIKER_R + 0.08, HALF_L - STRIKER_R);
+      player.vx = (player.x - player.prevX) / Math.max(dt, 0.0005);
+      player.vz = (player.z - player.prevZ) / Math.max(dt, 0.0005);
+      player.ax = (player.vx - prevVx) / Math.max(dt, 0.001);
+      player.az = (player.vz - prevVz) / Math.max(dt, 0.001);
 
-      const adx = aiTargetX - ai.x;
-      const adz = aiTargetZ - ai.z;
-      const adist = Math.hypot(adx, adz);
-      const prevAx = ai.x;
-      const prevAz = ai.z;
-      if (adist > 0.001) {
-        const stepDist = Math.min(adist, cfg.maxSpeed * dt);
-        ai.x += (adx / adist) * stepDist;
-        ai.z += (adz / adist) * stepDist;
-      }
-      ai.vx = (ai.x - prevAx) / Math.max(dt, 0.001);
-      ai.vz = (ai.z - prevAz) / Math.max(dt, 0.001);
+      // 2. Update predictive AI striker
+      updateAiStriker(dt);
 
-      // Sub-stepped puck physics (prevents tunneling at extreme speeds)
+      // 3. Run 10 fixed sub-steps with swept checks, Magnus spin curve, wall restitution & corner anti-stall
       const subDt = dt / SUBSTEPS;
-      for (let s = 0; s < SUBSTEPS; s++) {
-        // Magnus spin curve + subtle air table friction
-        const spinFx = -puck.vz * puck.spin * 0.25;
-        const spinFz = puck.vx * puck.spin * 0.25;
-        puck.vx += spinFx * subDt;
-        puck.vz += spinFz * subDt;
-        puck.spin *= Math.pow(0.75, subDt);
+      const innerX = HALF_W - CORNER_R;
+      const innerZ = HALF_L - CORNER_R;
+      let wallSoundPlayedThisFrame = false;
 
-        const drag = Math.pow(0.985, subDt * 60);
-        puck.vx *= drag;
-        puck.vz *= drag;
+      for (let s = 0; s < SUBSTEPS; s++) {
+        const prevPuckX = puck.x;
+        const prevPuckZ = puck.z;
+        const subFrac = (s + 1) / SUBSTEPS;
+
+        // Magnus aerodynamic curve perpendicular to velocity
+        const magnusX = -puck.vz * puck.spin * 0.34;
+        const magnusZ = puck.vx * puck.spin * 0.34;
+        puck.vx += magnusX * subDt;
+        puck.vz += magnusZ * subDt;
+        puck.spin *= Math.pow(0.82, subDt);
+
+        // Low-friction air-cushion glide
+        const airDrag = Math.pow(0.989, subDt * 60);
+        puck.vx *= airDrag;
+        puck.vz *= airDrag;
 
         puck.x += puck.vx * subDt;
         puck.z += puck.vz * subDt;
+        puck.angle += puck.spin * subDt * 5.2;
 
-        // Curved corner collisions
-        const innerX = HALF_W - CORNER_R;
-        const innerZ = HALF_L - CORNER_R;
+        // Beveled corner arc collisions
         if (Math.abs(puck.x) > innerX && Math.abs(puck.z) > innerZ) {
           const cx = Math.sign(puck.x) * innerX;
           const cz = Math.sign(puck.z) * innerZ;
@@ -2424,173 +3485,449 @@
             puck.z = cz - nz * maxR;
             const vn = puck.vx * nx + puck.vz * nz;
             if (vn < 0) {
-              puck.vx -= 1.94 * vn * nx;
-              puck.vz -= 1.94 * vn * nz;
-              if (s === 0) {
-                playSfx("wall", Math.min(1, Math.abs(vn) / 18));
-                spawnSparks(puck.x, puck.z, "#a78bfa", 7, 0.7);
+              const cornerRest = 0.95;
+              puck.vx -= (1 + cornerRest) * vn * nx;
+              puck.vz -= (1 + cornerRest) * vn * nz;
+              // Slight corner-kick inward bias so slow pucks deflect out cleanly
+              puck.vx += nx * 0.35;
+              puck.vz += nz * 0.35;
+              puck.spin *= 0.85;
+              if (!wallSoundPlayedThisFrame) {
+                wallSoundPlayedThisFrame = true;
+                const imp = clamp(Math.abs(vn) / 24, 0.08, 1);
+                playSfx("corner", imp);
+                const col = puck.z >= 0 ? "#22d3ee" : "#f472b6";
+                spawnSparks(puck.x - nx * PUCK_R, puck.z - nz * PUCK_R, col, 10, 0.8, puck.vx, puck.vz);
+                spawnRailWave(puck.x, puck.z, col, imp);
               }
             }
           }
         } else {
-          // Side walls
+          // Left & Right neon rails
           if (puck.x < -HALF_W + PUCK_R) {
             puck.x = -HALF_W + PUCK_R;
-            puck.vx = Math.abs(puck.vx) * 0.96;
-            playSfx("wall", Math.min(1, Math.abs(puck.vx) / 18));
-            spawnSparks(puck.x, puck.z, "#22d3ee", 7, 0.7);
+            const imp = clamp(Math.abs(puck.vx) / 24, 0.08, 1);
+            puck.vx = Math.abs(puck.vx) * 0.95;
+            puck.vz += puck.spin * 0.22;
+            if (!wallSoundPlayedThisFrame) {
+              wallSoundPlayedThisFrame = true;
+              const col = puck.z >= 0 ? "#22d3ee" : "#f472b6";
+              playSfx("wall", imp);
+              spawnSparks(-HALF_W, puck.z, col, 9, 0.75, puck.vx, puck.vz);
+              spawnRailWave(-HALF_W, puck.z, col, imp);
+            }
           } else if (puck.x > HALF_W - PUCK_R) {
             puck.x = HALF_W - PUCK_R;
-            puck.vx = -Math.abs(puck.vx) * 0.96;
-            playSfx("wall", Math.min(1, Math.abs(puck.vx) / 18));
-            spawnSparks(puck.x, puck.z, "#22d3ee", 7, 0.7);
+            const imp = clamp(Math.abs(puck.vx) / 24, 0.08, 1);
+            puck.vx = -Math.abs(puck.vx) * 0.95;
+            puck.vz -= puck.spin * 0.22;
+            if (!wallSoundPlayedThisFrame) {
+              wallSoundPlayedThisFrame = true;
+              const col = puck.z >= 0 ? "#22d3ee" : "#f472b6";
+              playSfx("wall", imp);
+              spawnSparks(HALF_W, puck.z, col, 9, 0.75, puck.vx, puck.vz);
+              spawnRailWave(HALF_W, puck.z, col, imp);
+            }
           }
 
-          // Top & bottom walls outside goal opening
-          const inGoalX = Math.abs(puck.x) < HALF_GOAL - PUCK_R * 0.25;
-          if (!inGoalX) {
-            if (puck.z < -HALF_L + PUCK_R) {
+          // Top & Bottom end rails vs Recessed Goal Pockets
+          const inGoalMouth = Math.abs(puck.x) < HALF_GOAL - PUCK_R * 0.28;
+          if (!inGoalMouth) {
+            // Post corner edge deflection if grazing exact goal post lip
+            if (Math.abs(Math.abs(puck.x) - HALF_GOAL) < PUCK_R && Math.abs(puck.z) > HALF_L - PUCK_R) {
+              const postX = Math.sign(puck.x) * HALF_GOAL;
+              const postZ = Math.sign(puck.z) * HALF_L;
+              const pdx = puck.x - postX;
+              const pdz = puck.z - postZ;
+              const pdist = Math.hypot(pdx, pdz);
+              if (pdist < PUCK_R && pdist > 1e-4) {
+                const pnx = pdx / pdist;
+                const pnz = pdz / pdist;
+                puck.x = postX + pnx * (PUCK_R + 0.005);
+                puck.z = postZ + pnz * (PUCK_R + 0.005);
+                const pvn = puck.vx * pnx + puck.vz * pnz;
+                if (pvn < 0) {
+                  puck.vx -= 1.92 * pvn * pnx;
+                  puck.vz -= 1.92 * pvn * pnz;
+                  if (!wallSoundPlayedThisFrame) {
+                    wallSoundPlayedThisFrame = true;
+                    playSfx("corner", clamp(Math.abs(pvn) / 22, 0.15, 1));
+                    spawnSparks(postX, postZ, "#ffffff", 14, 0.95, puck.vx, puck.vz);
+                  }
+                }
+              }
+            } else if (puck.z < -HALF_L + PUCK_R) {
               puck.z = -HALF_L + PUCK_R;
-              puck.vz = Math.abs(puck.vz) * 0.96;
-              playSfx("wall", Math.min(1, Math.abs(puck.vz) / 18));
-              spawnSparks(puck.x, puck.z, "#f472b6", 7, 0.7);
+              const imp = clamp(Math.abs(puck.vz) / 24, 0.08, 1);
+              puck.vz = Math.abs(puck.vz) * 0.95;
+              if (!wallSoundPlayedThisFrame) {
+                wallSoundPlayedThisFrame = true;
+                playSfx("wall", imp);
+                spawnSparks(puck.x, -HALF_L, "#f472b6", 9, 0.75, puck.vx, puck.vz);
+                spawnRailWave(puck.x, -HALF_L, "#f472b6", imp);
+              }
             } else if (puck.z > HALF_L - PUCK_R) {
               puck.z = HALF_L - PUCK_R;
-              puck.vz = -Math.abs(puck.vz) * 0.96;
-              playSfx("wall", Math.min(1, Math.abs(puck.vz) / 18));
-              spawnSparks(puck.x, puck.z, "#22d3ee", 7, 0.7);
+              const imp = clamp(Math.abs(puck.vz) / 24, 0.08, 1);
+              puck.vz = -Math.abs(puck.vz) * 0.95;
+              if (!wallSoundPlayedThisFrame) {
+                wallSoundPlayedThisFrame = true;
+                playSfx("wall", imp);
+                spawnSparks(puck.x, HALF_L, "#22d3ee", 9, 0.75, puck.vx, puck.vz);
+                spawnRailWave(puck.x, HALF_L, "#22d3ee", imp);
+              }
             }
           } else {
-            // Goal check
-            if (puck.z < -HALF_L - PUCK_R * 0.4) {
+            // Goal line crossed!
+            if (puck.z < -HALF_L - PUCK_R * 0.38) {
               handleGoalScored("player");
               return;
             }
-            if (puck.z > HALF_L + PUCK_R * 0.4) {
+            if (puck.z > HALF_L + PUCK_R * 0.38) {
               handleGoalScored("ai");
               return;
             }
           }
         }
 
-        resolveStrikerCollision(player, "#22d3ee");
-        resolveStrikerCollision(ai, "#f472b6");
+        resolveSweptStrikerCollision(player, subFrac, prevPuckX, prevPuckZ, "#22d3ee", true);
+        resolveSweptStrikerCollision(ai, subFrac, prevPuckX, prevPuckZ, "#f472b6", false);
       }
 
-      // Record trail
-      puckTrail.unshift({ x: puck.x, z: puck.z });
-      if (puckTrail.length > TRAIL_LEN) puckTrail.pop();
+      // Dead-corner anti-stall air-jet kick so puck never traps permanently
+      const nearBoundary = Math.abs(puck.x) > HALF_W - 1.35 || Math.abs(puck.z) > HALF_L - 1.35;
+      if (nearBoundary && Math.hypot(puck.vx, puck.vz) < 1.35) {
+        cornerStallTimer += dt;
+        if (cornerStallTimer > 0.34) {
+          const toCenterLen = Math.hypot(-puck.x, -puck.z) || 1;
+          puck.vx += (-puck.x / toCenterLen) * 3.8;
+          puck.vz += (-puck.z / toCenterLen) * 3.8;
+          cornerStallTimer = 0;
+          spawnShockwave(puck.x, puck.z, "#a78bfa", 1.1, 8);
+        }
+      } else {
+        cornerStallTimer = 0;
+      }
+
+      // Record high-resolution ribbon trail sample
+      if (
+        puckTrail.length === 0 ||
+        Math.hypot(puck.x - puckTrail[0].x, puck.z - puckTrail[0].z) > 0.045
+      ) {
+        puckTrail.unshift({ x: puck.x, z: puck.z });
+        if (puckTrail.length > TRAIL_LEN) puckTrail.pop();
+      } else if (puckTrail.length > 0) {
+        puckTrail[0].x = puck.x;
+        puckTrail[0].z = puck.z;
+      }
     }
 
     function updateFx(dt) {
+      player.pulse = Math.max(0, player.pulse - dt * 3.2);
+      ai.pulse = Math.max(0, ai.pulse - dt * 3.2);
+      if (railStrobeTimer > 0) railStrobeTimer = Math.max(0, railStrobeTimer - dt);
+
+      // Update directional sparks with real wall-bounce physics & gravity
       for (let i = sparks.length - 1; i >= 0; i--) {
         const sp = sparks[i];
         sp.x += sp.vx * dt;
+        sp.y = Math.max(0.03, sp.y + sp.vy * dt);
+        sp.vy -= 9.5 * dt;
+        if (sp.y <= 0.035 && sp.vy < 0) sp.vy *= -0.45;
         sp.z += sp.vz * dt;
+
+        // Bounce sparks off table rails!
+        if (sp.x < -HALF_W + 0.08) {
+          sp.x = -HALF_W + 0.08;
+          sp.vx = Math.abs(sp.vx) * 0.72;
+        } else if (sp.x > HALF_W - 0.08) {
+          sp.x = HALF_W - 0.08;
+          sp.vx = -Math.abs(sp.vx) * 0.72;
+        }
+        if (sp.z < -HALF_L + 0.08 && Math.abs(sp.x) > HALF_GOAL) {
+          sp.z = -HALF_L + 0.08;
+          sp.vz = Math.abs(sp.vz) * 0.72;
+        } else if (sp.z > HALF_L - 0.08 && Math.abs(sp.x) > HALF_GOAL) {
+          sp.z = HALF_L - 0.08;
+          sp.vz = -Math.abs(sp.vz) * 0.72;
+        }
+
         sp.life -= sp.decay * dt;
         if (sp.life <= 0) sparks.splice(i, 1);
       }
+
+      // Expanding 3D ice shockwaves
       for (let i = shockwaves.length - 1; i >= 0; i--) {
         const sw = shockwaves[i];
-        sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 9);
-        sw.life -= dt * 2.6;
+        sw.r += (sw.maxR - sw.r) * Math.min(1, dt * sw.speed);
+        sw.life -= dt * 2.5;
         if (sw.life <= 0) shockwaves.splice(i, 1);
       }
+
+      // Traveling rail flash waves along side walls
+      for (let i = railWaves.length - 1; i >= 0; i--) {
+        const rw = railWaves[i];
+        rw.z += rw.vz * dt;
+        rw.life -= dt * 2.2;
+        if (rw.life <= 0 || Math.abs(rw.z) > HALF_L - CORNER_R * 0.4) {
+          railWaves.splice(i, 1);
+        }
+      }
+
       if (shakeTime > 0) {
         shakeTime = Math.max(0, shakeTime - dt);
         if (shakeTime === 0) shakeIntensity = 0;
       }
     }
 
-    function render3D() {
+    function updateRibbonGeometry(spdNorm) {
+      if (!ribbonGeo || !ribbonMesh) return;
+      const n = puckTrail.length;
+      if (n < 2) {
+        ribbonMesh.visible = false;
+        return;
+      }
+      ribbonMesh.visible = true;
+      const baseHalfW = PUCK_R * (0.58 + spdNorm * 0.42);
+
+      for (let i = 0; i < TRAIL_LEN; i++) {
+        const idx = Math.min(i, n - 1);
+        const pt = puckTrail[idx];
+        const prev = puckTrail[Math.max(0, idx - 1)];
+        const next = puckTrail[Math.min(n - 1, idx + 1)];
+        let tx = prev.x - next.x;
+        let tz = prev.z - next.z;
+        const tLen = Math.hypot(tx, tz) || 1;
+        tx /= tLen;
+        tz /= tLen;
+        const nx = -tz;
+        const nz = tx;
+
+        const progress = i >= n ? 1 : i / Math.max(1, n - 1);
+        const fade = i >= n ? 0 : Math.pow(1 - progress, 1.35);
+        const w = baseHalfW * fade;
+
+        const v0 = i * 6;
+        ribbonPositions[v0] = pt.x - nx * w;
+        ribbonPositions[v0 + 1] = 0.042;
+        ribbonPositions[v0 + 2] = pt.z - nz * w;
+
+        ribbonPositions[v0 + 3] = pt.x + nx * w;
+        ribbonPositions[v0 + 4] = 0.042;
+        ribbonPositions[v0 + 5] = pt.z + nz * w;
+
+        // Blend from hot ice-white/cyan at high MPH to deep violet-cyan tail
+        const intensity = fade * (0.32 + spdNorm * 0.68);
+        const rCol = (0.14 + spdNorm * 0.45 * (1 - progress)) * intensity;
+        const gCol = (0.85 + 0.15 * (1 - progress)) * intensity;
+        const bCol = 1.0 * intensity;
+
+        ribbonColors[v0] = rCol;
+        ribbonColors[v0 + 1] = gCol;
+        ribbonColors[v0 + 2] = bCol;
+        ribbonColors[v0 + 3] = rCol;
+        ribbonColors[v0 + 4] = gCol;
+        ribbonColors[v0 + 5] = bCol;
+      }
+
+      ribbonGeo.attributes.position.needsUpdate = true;
+      ribbonGeo.attributes.color.needsUpdate = true;
+    }
+
+    function render3D(dt) {
       if (!renderer || !scene || !camera) return;
+
+      // Position & subtle velocity-lean on strikers
       playerMesh.position.set(player.x, 0, player.z);
+      playerMesh.rotation.z = clamp(-player.vx * 0.0045, -0.11, 0.11);
+      playerMesh.rotation.x = clamp(player.vz * 0.0045, -0.11, 0.11);
+
       aiMesh.position.set(ai.x, 0, ai.z);
-      puckMesh.position.set(puck.x, 0.09, puck.z);
+      aiMesh.rotation.z = clamp(-ai.vx * 0.0045, -0.11, 0.11);
+      aiMesh.rotation.x = clamp(ai.vz * 0.0045, -0.11, 0.11);
 
-      // Camera micro-shake
-      if (shakeTime > 0 && !prefersReducedMotion) {
-        camera.position.set(
-          baseCamPos.x + (Math.random() - 0.5) * shakeIntensity,
-          baseCamPos.y + (Math.random() - 0.5) * shakeIntensity * 0.6,
-          baseCamPos.z + (Math.random() - 0.5) * shakeIntensity
-        );
-      } else {
-        camera.position.set(baseCamPos.x, baseCamPos.y, baseCamPos.z);
-      }
+      // Core light pulse on strikers
+      const idlePulse = 1.2 + Math.sin(clockTime * 4.8) * 0.28;
+      if (playerCoreMat) playerCoreMat.emissiveIntensity = idlePulse + player.pulse * 1.4;
+      if (aiCoreMat) aiCoreMat.emissiveIntensity = idlePulse + ai.pulse * 1.4;
 
-      // Sync speed-scaled 3D puck ribbon trail
-      const spdNorm = Math.min(1, Math.hypot(puck.vx, puck.vz) / 22);
-      const activeTrailCount = Math.max(3, Math.round(puckTrail.length * (0.35 + spdNorm * 0.65)));
-      while (trailMeshes.length < TRAIL_LEN) {
-        const tm = new THREE.Mesh(trailGeo, trailMat.clone());
-        scene.add(tm);
-        trailMeshes.push(tm);
-      }
-      trailMeshes.forEach((tm, i) => {
-        const pt = puckTrail[i];
-        if (!pt || i >= activeTrailCount) {
-          tm.visible = false;
-          return;
+      // Puck position, spinning core rotor, and speed-stretched motion-blur glow
+      const puckSpeed = Math.hypot(puck.vx, puck.vz);
+      const spdNorm = clamp(puckSpeed / 34, 0, 1);
+      puckMesh.position.set(puck.x, puck.y, puck.z);
+      if (puckRotor) puckRotor.rotation.y = puck.angle;
+      if (puckCoreMat) puckCoreMat.emissiveIntensity = 1.45 + spdNorm * 1.4;
+      if (puckBlurMesh) {
+        if (puckSpeed > 0.35) {
+          puckBlurMesh.rotation.z = -Math.atan2(puck.vz, puck.vx) + Math.PI / 2;
         }
-        const fade = 1 - i / activeTrailCount;
-        tm.visible = true;
-        tm.position.set(pt.x, 0.04, pt.z);
-        tm.scale.set(fade * (0.8 + spdNorm * 0.3), 1, fade * (0.8 + spdNorm * 0.3));
-        tm.material.opacity = fade * (0.25 + spdNorm * 0.4);
-      });
+        puckBlurMesh.scale.set(1 - spdNorm * 0.16, 1 + spdNorm * 1.85, 1);
+        puckBlurMesh.material.opacity = 0.34 + spdNorm * 0.56;
+      }
 
-      // Sync spark meshes
+      // Sync real-time moving point lights!
+      if (puckLight) {
+        puckLight.position.set(puck.x, puck.y + 0.48, puck.z);
+        puckLight.intensity = 2.4 + spdNorm * 2.2;
+      }
+      if (playerLight) {
+        playerLight.position.set(player.x, 0.82, player.z);
+        playerLight.intensity = 2.0 + player.pulse * 1.5;
+      }
+      if (aiLight) {
+        aiLight.position.set(ai.x, 0.82, ai.z);
+        aiLight.intensity = 2.0 + ai.pulse * 1.5;
+      }
+
+      // Rail neon strobe sweep & goal pocket flare
+      if (railMatCyan && railMatMag) {
+        if (railStrobeTimer > 0) {
+          const strobe = 1.4 + Math.abs(Math.sin(clockTime * 28)) * 1.9;
+          railMatCyan.emissiveIntensity = railStrobeColor === 0x22d3ee ? strobe : 1.1;
+          railMatMag.emissiveIntensity = railStrobeColor === 0xf472b6 ? strobe : 1.1;
+          if (playerPocketGlowMat) playerPocketGlowMat.emissiveIntensity = railStrobeColor === 0xf472b6 ? 3.2 : 1.5;
+          if (aiPocketGlowMat) aiPocketGlowMat.emissiveIntensity = railStrobeColor === 0x22d3ee ? 3.2 : 1.5;
+        } else {
+          railMatCyan.emissiveIntensity = 1.42;
+          railMatMag.emissiveIntensity = 1.42;
+          if (playerPocketGlowMat) playerPocketGlowMat.emissiveIntensity = 1.5;
+          if (aiPocketGlowMat) aiPocketGlowMat.emissiveIntensity = 1.5;
+        }
+      }
+
+      // Arena floor pulse & floating dust motes
+      if (floorGridMat) {
+        floorGridMat.opacity = 0.34 + Math.sin(clockTime * 2.1) * 0.1 + (railStrobeTimer > 0 ? 0.18 : 0);
+      }
+      if (dustPoints && dustBasePositions && !prefersReducedMotion) {
+        const posArr = dustPoints.geometry.attributes.position.array;
+        const count = dustBasePositions.length / 4;
+        for (let i = 0; i < count; i++) {
+          const ph = dustBasePositions[i * 4 + 3];
+          posArr[i * 3] = dustBasePositions[i * 4] + Math.sin(clockTime * 0.6 + ph) * 0.35;
+          posArr[i * 3 + 1] = dustBasePositions[i * 4 + 1] + Math.cos(clockTime * 0.8 + ph) * 0.28;
+          posArr[i * 3 + 2] = dustBasePositions[i * 4 + 2] + Math.sin(clockTime * 0.5 + ph * 1.3) * 0.35;
+        }
+        dustPoints.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // Damped harmonic camera shake + slow-mo goal zoom
+      const targetZoom = state === "goalcelebrate" && !prefersReducedMotion ? 1 : 0;
+      goalZoomAmount += (targetZoom - goalZoomAmount) * Math.min(1, dt * 6.5);
+
+      let camX = baseCamPos.x + puck.x * 0.14 * goalZoomAmount;
+      let camY = baseCamPos.y - 2.1 * goalZoomAmount;
+      let camZ = baseCamPos.z + (goalZoomTargetZ * 0.22 - 1.6) * goalZoomAmount;
+
+      if (shakeTime > 0 && !prefersReducedMotion) {
+        const decay = shakeTime / shakeDuration;
+        const wave = clockTime * 54 + shakeSeed;
+        camX += Math.sin(wave) * shakeIntensity * decay;
+        camY += Math.cos(wave * 1.3) * shakeIntensity * 0.55 * decay;
+        camZ += Math.sin(wave * 0.85) * shakeIntensity * 0.75 * decay;
+      }
+      camera.position.set(camX, camY, camZ);
+
+      const lookTargetZ = 0.35 + goalZoomTargetZ * 0.65 * goalZoomAmount;
+      camLookCurrent.x += (puck.x * 0.28 * goalZoomAmount - camLookCurrent.x) * Math.min(1, dt * 8);
+      camLookCurrent.z += (lookTargetZ - camLookCurrent.z) * Math.min(1, dt * 8);
+      camera.lookAt(camLookCurrent.x, 0, camLookCurrent.z);
+
+      // Update continuous light ribbon trail
+      updateRibbonGeometry(spdNorm);
+
+      // Sync directional 3D spark meshes
       while (sparkMeshes.length < sparks.length) {
-        const m = new THREE.Mesh(sparkGeo, sparkMat.clone());
+        const m = new THREE.Mesh(sparkGeo, sparkBaseMat.clone());
         scene.add(m);
         sparkMeshes.push(m);
       }
-      sparkMeshes.forEach((m, i) => {
+      for (let i = 0; i < sparkMeshes.length; i++) {
+        const m = sparkMeshes[i];
         const sp = sparks[i];
         if (!sp) {
           m.visible = false;
-          return;
+          continue;
         }
         m.visible = true;
-        m.position.set(sp.x, 0.14, sp.z);
-        m.scale.setScalar(Math.max(0.05, sp.life));
+        m.position.set(sp.x, sp.y, sp.z);
+        m.rotation.y = Math.atan2(sp.vx, sp.vz);
+        m.scale.set(1, 1, 0.7 + sp.life * 1.5);
         m.material.color.set(sp.color);
-      });
+        m.material.opacity = clamp(sp.life, 0, 1);
+      }
 
-      // Sync shockwave rings
+      // Sync expanding 3D shockwave rings
       while (ringMeshes.length < shockwaves.length) {
         const r = new THREE.Mesh(
-          new THREE.RingGeometry(0.9, 1.0, 32),
-          new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+          new THREE.RingGeometry(0.88, 1.0, 40),
+          new THREE.MeshBasicMaterial({
+            color: 0x22d3ee,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.75,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
         );
         r.rotation.x = -Math.PI / 2;
-        r.position.y = 0.03;
+        r.position.y = 0.032;
         scene.add(r);
         ringMeshes.push(r);
       }
-      ringMeshes.forEach((m, i) => {
+      for (let i = 0; i < ringMeshes.length; i++) {
+        const m = ringMeshes[i];
         const sw = shockwaves[i];
         if (!sw) {
           m.visible = false;
-          return;
+          continue;
         }
         m.visible = true;
-        m.position.set(sw.x, 0.03, sw.z);
+        m.position.set(sw.x, 0.032, sw.z);
         m.scale.setScalar(sw.r);
         m.material.color.set(sw.color);
-        m.material.opacity = Math.max(0, sw.life * 0.75);
-      });
+        m.material.opacity = clamp(sw.life * 0.82, 0, 1);
+      }
+
+      // Sync traveling rail flash wave meshes
+      while (railWaveMeshes.length < railWaves.length) {
+        const rwMesh = new THREE.Mesh(
+          railWaveGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0x22d3ee,
+            transparent: true,
+            opacity: 0.9,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        scene.add(rwMesh);
+        railWaveMeshes.push(rwMesh);
+      }
+      for (let i = 0; i < railWaveMeshes.length; i++) {
+        const m = railWaveMeshes[i];
+        const rw = railWaves[i];
+        if (!rw) {
+          m.visible = false;
+          continue;
+        }
+        m.visible = true;
+        m.position.set(rw.side * (HALF_W + 0.06), 0.22, rw.z);
+        m.scale.set(1, 1, 0.65 + (1 - rw.life) * 1.3);
+        m.material.color.set(rw.color);
+        m.material.opacity = clamp(rw.life * 0.85, 0, 1);
+      }
 
       renderer.render(scene, camera);
     }
 
+    /* ==================== UPGRADED 2D CANVAS FALLBACK ==================== */
     function render2D() {
       const w = canvas2d.clientWidth || 640;
       const h = canvas2d.clientHeight || 420;
       ctx2d.clearRect(0, 0, w, h);
 
-      const pad = 16;
+      const pad = 18;
       const scale = Math.min((w - pad * 2) / (HALF_W * 2), (h - pad * 2) / (HALF_L * 2));
       const ox = w / 2;
       const oy = h / 2;
@@ -2599,23 +3936,45 @@
 
       ctx2d.save();
       if (shakeTime > 0 && !prefersReducedMotion) {
-        ctx2d.translate((Math.random() - 0.5) * shakeIntensity * 24, (Math.random() - 0.5) * shakeIntensity * 24);
+        const decay = shakeTime / shakeDuration;
+        ctx2d.translate(
+          Math.sin(clockTime * 50) * shakeIntensity * 22 * decay,
+          Math.cos(clockTime * 62) * shakeIntensity * 22 * decay
+        );
       }
 
-      // Table frame
       const tw = HALF_W * 2 * scale;
       const th = HALF_L * 2 * scale;
       const cr = CORNER_R * scale;
-      ctx2d.fillStyle = "#0b0720";
-      ctx2d.strokeStyle = "#8b5cf6";
-      ctx2d.lineWidth = 3;
+
+      // Brushed outer chassis + smoked glass surface
+      ctx2d.fillStyle = "#1e2230";
+      ctx2d.beginPath();
+      ctx2d.roundRect(ox - tw / 2 - 8, oy - th / 2 - 8, tw + 16, th + 16, cr + 6);
+      ctx2d.fill();
+
+      ctx2d.fillStyle = "#080618";
       ctx2d.beginPath();
       ctx2d.roundRect(ox - tw / 2, oy - th / 2, tw, th, cr);
       ctx2d.fill();
+
+      // Airflow micro-holes
+      ctx2d.fillStyle = "rgba(103, 232, 249, 0.12)";
+      for (let gx = -HALF_W + 0.8; gx < HALF_W; gx += 0.9) {
+        for (let gz = -HALF_L + 0.8; gz < HALF_L; gz += 0.9) {
+          ctx2d.fillRect(toX(gx) - 1, toY(gz) - 1, 2, 2);
+        }
+      }
+
+      // Neon rails (Magenta top half, Cyan bottom half)
+      ctx2d.lineWidth = 3.5;
+      ctx2d.strokeStyle = "#f472b6";
+      ctx2d.beginPath();
+      ctx2d.roundRect(ox - tw / 2, oy - th / 2, tw, th, cr);
       ctx2d.stroke();
 
       // Center line & circle
-      ctx2d.strokeStyle = "rgba(139, 92, 246, 0.5)";
+      ctx2d.strokeStyle = "rgba(168, 85, 247, 0.65)";
       ctx2d.lineWidth = 2;
       ctx2d.beginPath();
       ctx2d.moveTo(ox - tw / 2, oy);
@@ -2625,8 +3984,8 @@
       ctx2d.arc(ox, oy, 1.5 * scale, 0, Math.PI * 2);
       ctx2d.stroke();
 
-      // Goal openings
-      ctx2d.lineWidth = 4;
+      // Goal pockets
+      ctx2d.lineWidth = 5;
       ctx2d.strokeStyle = "#f472b6";
       ctx2d.beginPath();
       ctx2d.moveTo(toX(-HALF_GOAL), toY(-HALF_L));
@@ -2639,11 +3998,24 @@
       ctx2d.lineTo(toX(HALF_GOAL), toY(HALF_L));
       ctx2d.stroke();
 
+      // Rail flash waves
+      railWaves.forEach((rw) => {
+        ctx2d.strokeStyle = rw.color;
+        ctx2d.globalAlpha = clamp(rw.life, 0, 1);
+        ctx2d.lineWidth = 5;
+        ctx2d.beginPath();
+        const rx = toX(rw.side * HALF_W);
+        ctx2d.moveTo(rx, toY(rw.z - 0.55));
+        ctx2d.lineTo(rx, toY(rw.z + 0.55));
+        ctx2d.stroke();
+      });
+      ctx2d.globalAlpha = 1;
+
       // Speed-scaled puck ribbon trail
       for (let i = 1; i < puckTrail.length; i++) {
         const a = 1 - i / puckTrail.length;
-        ctx2d.strokeStyle = `rgba(34, 211, 238, ${(a * 0.55).toFixed(3)})`;
-        ctx2d.lineWidth = PUCK_R * 1.6 * scale * a;
+        ctx2d.strokeStyle = `rgba(34, 211, 238, ${(a * 0.62).toFixed(3)})`;
+        ctx2d.lineWidth = PUCK_R * 1.7 * scale * a;
         ctx2d.lineCap = "round";
         ctx2d.beginPath();
         ctx2d.moveTo(toX(puckTrail[i - 1].x), toY(puckTrail[i - 1].z));
@@ -2654,59 +4026,154 @@
       // Shockwaves & Sparks
       shockwaves.forEach((sw) => {
         ctx2d.strokeStyle = sw.color;
-        ctx2d.globalAlpha = Math.max(0, sw.life * 0.65);
-        ctx2d.lineWidth = 2;
+        ctx2d.globalAlpha = clamp(sw.life * 0.72, 0, 1);
+        ctx2d.lineWidth = 2.2;
         ctx2d.beginPath();
         ctx2d.arc(toX(sw.x), toY(sw.z), sw.r * scale, 0, Math.PI * 2);
         ctx2d.stroke();
       });
       sparks.forEach((sp) => {
         ctx2d.fillStyle = sp.color;
-        ctx2d.globalAlpha = Math.max(0, sp.life);
+        ctx2d.globalAlpha = clamp(sp.life, 0, 1);
         ctx2d.beginPath();
-        ctx2d.arc(toX(sp.x), toY(sp.z), 3, 0, Math.PI * 2);
+        ctx2d.arc(toX(sp.x), toY(sp.z), 2.8, 0, Math.PI * 2);
         ctx2d.fill();
       });
       ctx2d.globalAlpha = 1;
 
-      // Strikers & Puck
-      const drawDisk = (x, z, r, fill, glow) => {
-        ctx2d.fillStyle = fill;
-        ctx2d.shadowColor = glow;
+      // Multi-ring Strikers & Spinning Puck
+      const drawDetailedStriker2D = (x, z, outerCol, coreCol) => {
+        const px = toX(x);
+        const py = toY(z);
+        const r = STRIKER_R * scale;
+        ctx2d.shadowColor = outerCol;
         ctx2d.shadowBlur = 16;
+        ctx2d.fillStyle = "#151824";
         ctx2d.beginPath();
-        ctx2d.arc(toX(x), toY(z), r * scale, 0, Math.PI * 2);
+        ctx2d.arc(px, py, r, 0, Math.PI * 2);
         ctx2d.fill();
         ctx2d.shadowBlur = 0;
+
+        ctx2d.fillStyle = outerCol;
+        ctx2d.beginPath();
+        ctx2d.arc(px, py, r * 0.84, 0, Math.PI * 2);
+        ctx2d.fill();
+
+        ctx2d.strokeStyle = "#ffffff";
+        ctx2d.lineWidth = 2;
+        ctx2d.beginPath();
+        ctx2d.arc(px, py, r * 0.56, 0, Math.PI * 2);
+        ctx2d.stroke();
+
+        ctx2d.fillStyle = coreCol;
+        ctx2d.beginPath();
+        ctx2d.arc(px, py, r * 0.34, 0, Math.PI * 2);
+        ctx2d.fill();
       };
-      drawDisk(ai.x, ai.z, STRIKER_R, "#f472b6", "#f472b6");
-      drawDisk(player.x, player.z, STRIKER_R, "#22d3ee", "#22d3ee");
-      drawDisk(puck.x, puck.z, PUCK_R, "#67e8f9", "#22d3ee");
+
+      drawDetailedStriker2D(ai.x, ai.z, "#f472b6", "#fce7f3");
+      drawDetailedStriker2D(player.x, player.z, "#22d3ee", "#e0f2fe");
+
+      // Layered Puck
+      const pkX = toX(puck.x);
+      const pkY = toY(puck.z);
+      const pkR = PUCK_R * scale * (1 + (puck.y - 0.09) * 0.25);
+      ctx2d.shadowColor = "#22d3ee";
+      ctx2d.shadowBlur = 18;
+      ctx2d.fillStyle = "#94a3b8";
+      ctx2d.beginPath();
+      ctx2d.arc(pkX, pkY, pkR, 0, Math.PI * 2);
+      ctx2d.fill();
+      ctx2d.shadowBlur = 0;
+
+      ctx2d.fillStyle = "#090d1a";
+      ctx2d.beginPath();
+      ctx2d.arc(pkX, pkY, pkR * 0.78, 0, Math.PI * 2);
+      ctx2d.fill();
+
+      ctx2d.strokeStyle = "#67e8f9";
+      ctx2d.lineWidth = 2.5;
+      for (let i = 0; i < 3; i++) {
+        const a0 = puck.angle + (i * Math.PI * 2) / 3;
+        ctx2d.beginPath();
+        ctx2d.arc(pkX, pkY, pkR * 0.52, a0, a0 + 1.0);
+        ctx2d.stroke();
+      }
 
       ctx2d.restore();
     }
 
+    /* ==================== MAIN 60 FPS GAME LOOP ==================== */
     function loop(ts) {
-      if (!isGameInView && state !== "running") {
+      if (!isGameInView && state !== "running" && state !== "goalcelebrate" && state !== "puckdrop") {
         rafId = null;
         return;
       }
       rafId = requestAnimationFrame(loop);
 
-      const dt = Math.min((ts - lastTs) / 1000, 0.04) || 0.016;
+      const dt = Math.min((ts - lastTs) / 1000, 0.033) || 0.016;
       lastTs = ts;
+      clockTime += dt;
 
-      if (state === "running") {
+      if (hitStopFrames > 0) {
+        // 1–2 frame micro hit-stop on >120 MPH power smashes: freeze puck/strikers briefly while rendering glow/sparks
+        hitStopFrames--;
+        updateFx(dt * 0.35);
+      } else if (state === "running") {
         stepPhysics(dt);
         syncHud();
-      } else if (state === "goalpause") {
-        goalPauseTimer -= dt;
-        if (goalPauseTimer <= 0) state = "running";
+        updateFx(dt);
+      } else if (state === "goalcelebrate") {
+        // Slow-mo puck entry glide inside the recessed goal pocket
+        const slowDt = dt * 0.22;
+        puck.x = clamp(puck.x + puck.vx * slowDt, -HALF_GOAL + PUCK_R, HALF_GOAL - PUCK_R);
+        puck.z = clamp(puck.z + puck.vz * slowDt, -HALF_L - 0.52, HALF_L + 0.52);
+        puck.vx *= 0.92;
+        puck.vz *= 0.92;
+        updateFx(dt);
+        stateTimer -= dt;
+        if (stateTimer <= 0) {
+          preparePuckDrop(nextServeToPlayer, true);
+          if (prefersReducedMotion) {
+            puck.y = 0.09;
+            state = "running";
+          } else {
+            state = "puckdrop";
+            stateTimer = 0.42;
+          }
+        }
+      } else if (state === "puckdrop") {
+        // Clean kickoff puck drop-in animation with air-cushion bounce
+        player.prevX = player.x;
+        player.prevZ = player.z;
+        const follow = 1 - Math.exp(-dt * 24);
+        player.x += (player.targetX - player.x) * follow;
+        player.z += (player.targetZ - player.z) * follow;
+
+        puck.vy -= 26 * dt;
+        puck.y += puck.vy * dt;
+        if (puck.y <= 0.09) {
+          puck.y = 0.09;
+          if (Math.abs(puck.vy) > 1.8) {
+            puck.vy = -puck.vy * 0.32;
+            playSfx("drop", 0.6);
+            spawnShockwave(puck.x, puck.z, "#67e8f9", 1.5, 11);
+          } else {
+            puck.vy = 0;
+          }
+        }
+        updateFx(dt);
+        stateTimer -= dt;
+        if (stateTimer <= 0) {
+          puck.y = 0.09;
+          puck.vy = 0;
+          state = "running";
+        }
+      } else {
+        updateFx(dt);
       }
 
-      updateFx(dt);
-
-      if (mode === "3d") render3D();
+      if (mode === "3d") render3D(dt);
       else if (mode === "2d") render2D();
     }
 
@@ -2717,6 +4184,9 @@
       sfxMuted = !sfxMuted;
       sfxBtn.textContent = sfxMuted ? "🔇 SFX: Muted" : "🔊 SFX: On";
       sfxBtn.setAttribute("aria-pressed", String(sfxMuted));
+      if (sfxMuted && audioCtx && audioCtx.state === "running") {
+        audioCtx.suspend().catch(() => {});
+      }
     });
 
     diffBtns.forEach((btn) => {
