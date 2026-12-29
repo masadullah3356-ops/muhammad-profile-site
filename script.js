@@ -824,6 +824,7 @@
     safeStorageSet(STORAGE_KEYS.moodMode, moodMode);
     currentMood = moodMode === "auto" ? "original" : moodMode;
     document.body.dataset.mood = currentMood;
+    document.body.dataset.theme = currentMood;
     document.body.dataset.moodMode = moodMode;
 
     const meta = MOOD_META[currentMood] || MOOD_META.original;

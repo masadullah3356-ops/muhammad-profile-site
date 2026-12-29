@@ -545,6 +545,33 @@ code {
   pointer-events: none;
 }
 
+/* Interactive Wave Background (Active ONLY on Original Theme — Sleek Dark Wires) */
+.wave-bg-container {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+  opacity: 0;
+}
+
+body[data-theme="original"] .wave-bg-container,
+body[data-mood="original"] .wave-bg-container,
+html[data-theme="original"] .wave-bg-container {
+  display: block;
+  opacity: 1;
+}
+
+#wave-bg-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .bg-orb {
   position: fixed;
   border-radius: 50%;

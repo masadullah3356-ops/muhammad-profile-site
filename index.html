@@ -13,7 +13,7 @@
 
   <link rel="stylesheet" href="style.css" />
 </head>
-<body data-mood="original" data-mood-mode="auto">
+<body data-mood="original" data-theme="original" data-mood-mode="auto">
   <div id="scroll-progress" aria-hidden="true"></div>
   <canvas id="bg-particles" aria-hidden="true"></canvas>
   <div id="cursor-glow" aria-hidden="true"></div>
@@ -25,6 +25,9 @@
   <div class="bg-orb orb-1" aria-hidden="true"></div>
   <div class="bg-orb orb-2" aria-hidden="true"></div>
   <div class="bg-orb orb-3" aria-hidden="true"></div>
+  <div class="wave-bg-container" id="wave-bg-container" aria-hidden="true">
+    <canvas id="wave-bg-canvas"></canvas>
+  </div>
 
   <!-- Header & Smooth Navigation -->
   <header class="site-header" id="top">
@@ -859,6 +862,7 @@
 
   <!-- Script loads Three.js reliably with multi-CDN fallback + playable 2D fallback -->
   <script src="script.js" defer></script>
+  <script src="js/wave-background.js" defer></script>
   <script src="js/text-scroll-animation.js" defer></script>
   <script src="js/site-motion.js" defer></script>
 </body>
