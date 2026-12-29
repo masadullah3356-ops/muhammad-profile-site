@@ -87,6 +87,7 @@
   };
 
   const MOOD_META = {
+    original: { icon: "🎨", label: "Original" },
     sunny: { icon: "☀️", label: "Sunny" },
     rain: { icon: "🌧️", label: "Rain" },
     cloudy: { icon: "☁️", label: "Cloudy" },
@@ -637,7 +638,7 @@
     return { setActive, measure };
   })();
 
-  let currentMood = "night";
+  let currentMood = "original";
   let detectedMood = getFallbackMoodByTime();
   let moodMode = safeStorageGet(STORAGE_KEYS.moodMode, "auto");
   let particles = [];
@@ -663,6 +664,7 @@
   function seedMoodParticles() {
     particles = [];
     shootingStar = null;
+    if (currentMood === "original") { const palette = ["239, 62, 54", "23, 190, 187", "237, 184, 139", "250, 216, 214"]; const count = Math.min(58, Math.max(28, Math.floor((canvasW * canvasH) / 18000))); for (let i = 0; i < count; i++) { particles.push({ x: Math.random() * canvasW, y: Math.random() * canvasH, r: 1.3 + Math.random() * 2.6, vy: -0.14 - Math.random() * 0.28, vx: (Math.random() - 0.5) * 0.26, phase: Math.random() * Math.PI * 2, rgb: palette[i % palette.length] }); } return; }
     if (currentMood === "night") {
       const count = Math.min(110, Math.floor((canvasW * canvasH) / 11000));
       for (let i = 0; i < count; i++) {
@@ -721,6 +723,7 @@
     lastFrameTime = ts;
 
     moodCtx.clearRect(0, 0, canvasW, canvasH);
+    if (currentMood === "original") { for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.phase += 0.022 * dt; if (p.y < -12) { p.y = canvasH + 12; p.x = Math.random() * canvasW; } if (p.x < -12) p.x = canvasW + 12; if (p.x > canvasW + 12) p.x = -12; const a = 0.22 + (Math.sin(p.phase) * 0.5 + 0.5) * 0.42; moodCtx.fillStyle = `rgba(${p.rgb}, ${a.toFixed(3)})`; moodCtx.beginPath(); moodCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); moodCtx.fill(); } return; }
 
     if (currentMood === "night") {
       for (const s of particles) {
@@ -817,14 +820,14 @@
   }
 
   function applyMood(newMode) {
-    moodMode = newMode;
+    moodMode = newMode === "original" ? "auto" : newMode;
     safeStorageSet(STORAGE_KEYS.moodMode, moodMode);
-    currentMood = moodMode === "auto" ? detectedMood : moodMode;
+    currentMood = moodMode === "auto" ? "original" : moodMode;
     document.body.dataset.mood = currentMood;
     document.body.dataset.moodMode = moodMode;
 
-    const meta = MOOD_META[currentMood] || MOOD_META.night;
-    const modeLabel = moodMode === "auto" ? " (Auto)" : " (Preview)";
+    const meta = MOOD_META[currentMood] || MOOD_META.original;
+    const modeLabel = moodMode === "auto" ? "" : " (Preview)";
     $("#overview-mood-label").textContent = `${meta.label}${modeLabel}`;
     $("#weather-active-mood").textContent = `${meta.label}${modeLabel}`;
     $("#corner-mood-icon").textContent = meta.icon;
@@ -899,7 +902,7 @@
       $("#weather-updated").textContent = updated;
       $("#header-weather-text").textContent = `${WEATHER_CONFIG.city} ${temp}°C`;
       $("#overview-temp").textContent = `${temp}°`;
-      statusNote.textContent = "Live data from Open-Meteo (no API key needed). Auto mood follows Riyadh.";
+      statusNote.textContent = "Live Riyadh weather from Open-Meteo (no API key needed). Switch moods anytime.";
 
       detectedMood = info.mood;
       if (moodMode === "auto") applyMood("auto");

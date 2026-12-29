@@ -13,7 +13,7 @@
 
   <link rel="stylesheet" href="style.css" />
 </head>
-<body data-mood="night" data-mood-mode="auto">
+<body data-mood="original" data-mood-mode="auto">
   <div id="scroll-progress" aria-hidden="true"></div>
   <canvas id="bg-particles" aria-hidden="true"></canvas>
   <div id="cursor-glow" aria-hidden="true"></div>
@@ -97,7 +97,7 @@
             <div class="avatar-monogram" aria-hidden="true">MA</div>
             <div class="profile-mini-meta">
               <p class="mini-label">Current Mood</p>
-              <p class="mini-value" id="overview-mood-label">Night (Auto)</p>
+              <p class="mini-value" id="overview-mood-label">Original</p>
             </div>
             <div class="profile-mini-stats">
               <div>
@@ -546,7 +546,7 @@
             </div>
             <div class="metric-box">
               <span class="metric-label">Active Mood</span>
-              <strong id="weather-active-mood">Night</strong>
+              <strong id="weather-active-mood">Original</strong>
             </div>
             <div class="metric-box">
               <span class="metric-label">Last Updated</span>
@@ -559,12 +559,12 @@
 
         <div class="glass-card mood-preview-card reveal">
           <h3>Weather Mood Preview</h3>
-          <p class="muted-small">Teachers and visitors can preview every animated atmosphere anytime—or return to <strong>Auto</strong> to follow live Riyadh weather.</p>
+          <p class="muted-small">Teachers and visitors can preview every animated atmosphere anytime—or switch to <strong>Original</strong> for the signature Cinnabar &amp; Tropical Teal palette.</p>
           <div class="mood-btn-grid">
             <button class="mood-select-btn" data-set-mood="auto" type="button">
-              <span>🔄</span>
-              <strong>Auto (Live)</strong>
-              <small>Open-Meteo</small>
+              <span>🎨</span>
+              <strong>Original</strong>
+              <small>Cinnabar &amp; Teal</small>
             </button>
             <button class="mood-select-btn" data-set-mood="sunny" type="button">
               <span>☀️</span>
@@ -709,7 +709,7 @@
         <div class="s31-stage s31-stage--overlap-2" data-s31-block="v2">
           <div class="s31-sticky">
             <div class="s31-bracket-heading">
-              <svg class="s31-bracket" viewBox="0 0 24 64" fill="none" aria-hidden="true"><path d="M18 4c-6 0-8 4-8 10v10c0 5-3 8-8 8 5 0 8 3 8 8v10c0 6 2 10 8 10" stroke="url(#s31-bgrad)" stroke-width="2.6" stroke-linecap="round"/><defs><linearGradient id="s31-bgrad" x1="0" y1="0" x2="24" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs></svg>
+              <svg class="s31-bracket" viewBox="0 0 24 64" fill="none" aria-hidden="true"><path d="M18 4c-6 0-8 4-8 10v10c0 5-3 8-8 8 5 0 8 3 8 8v10c0 6 2 10 8 10" stroke="url(#s31-bgrad)" stroke-width="2.6" stroke-linecap="round"/><defs><linearGradient id="s31-bgrad" x1="0" y1="0" x2="24" y2="64" gradientUnits="userSpaceOnUse"><stop style="stop-color: var(--accent-2)"/><stop offset="1" style="stop-color: var(--accent)"/></linearGradient></defs></svg>
               <h3 class="s31-heading-text">integrate with your fav tech stack</h3>
               <svg class="s31-bracket s31-bracket-r" viewBox="0 0 24 64" fill="none" aria-hidden="true"><path d="M6 4c6 0 8 4 8 10v10c0 5 3 8 8 8-5 0-8 3-8 8v10c0 6-2 10-8 10" stroke="url(#s31-bgrad)" stroke-width="2.6" stroke-linecap="round"/></svg>
             </div>
@@ -789,14 +789,14 @@
       <span class="shiny-dots" aria-hidden="true"></span>
       <span class="shiny-sheen" aria-hidden="true"></span>
       <span class="shiny-inner">
-        <span id="corner-mood-icon" aria-hidden="true">🌙</span>
+        <span id="corner-mood-icon" aria-hidden="true">🎨</span>
         <span class="corner-label">Mood</span>
       </span>
     </button>
     <div class="corner-menu glass-card" id="corner-menu" hidden>
       <p class="corner-menu-title">Weather Mood Preview</p>
       <div class="corner-mood-list">
-        <button data-set-mood="auto" type="button">🔄 Auto</button>
+        <button data-set-mood="auto" type="button">🎨 Original</button>
         <button data-set-mood="sunny" type="button">☀️ Sunny</button>
         <button data-set-mood="rain" type="button">🌧️ Rain</button>
         <button data-set-mood="cloudy" type="button">☁️ Cloudy</button>

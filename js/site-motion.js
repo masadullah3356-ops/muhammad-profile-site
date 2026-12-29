@@ -41,7 +41,7 @@
         vx: (Math.random() - 0.5) * 0.42,
         vy: (Math.random() - 0.5) * 0.42,
         r: 1.2 + Math.random() * 1.8,
-        color: i % 2 === 0 ? "rgba(139, 92, 246, 0.72)" : "rgba(34, 211, 238, 0.72)",
+        idx: i % 3,
       }));
     }
 
@@ -292,7 +292,16 @@
           if (p.y < 0) p.y = pHeight;
           if (p.y > pHeight) p.y = 0;
 
-          pCtx.fillStyle = p.color;
+          const isOriginal = document.body.dataset.mood === "original";
+          pCtx.fillStyle = isOriginal
+            ? p.idx === 0
+              ? "rgba(239, 62, 54, 0.74)"
+              : p.idx === 1
+              ? "rgba(23, 190, 187, 0.76)"
+              : "rgba(237, 184, 139, 0.72)"
+            : p.idx % 2 === 0
+            ? "rgba(139, 92, 246, 0.72)"
+            : "rgba(34, 211, 238, 0.72)";
           pCtx.beginPath();
           pCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
           pCtx.fill();
@@ -304,7 +313,9 @@
             const ld2 = lx * lx + ly * ly;
             if (ld2 < 15625) {
               const alpha = (1 - Math.sqrt(ld2) / 125) * 0.22;
-              pCtx.strokeStyle = `rgba(139, 92, 246, ${alpha.toFixed(3)})`;
+              pCtx.strokeStyle = isOriginal
+                ? `rgba(23, 190, 187, ${alpha.toFixed(3)})`
+                : `rgba(139, 92, 246, ${alpha.toFixed(3)})`;
               pCtx.lineWidth = 1;
               pCtx.beginPath();
               pCtx.moveTo(p.x, p.y);
