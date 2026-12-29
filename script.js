@@ -1368,7 +1368,7 @@
       p.textContent = item.summary;
 
       const a = document.createElement("a");
-      a.className = "sports-link";
+      a.className = "sports-link glass-btn";
       a.href = item.url;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
@@ -1512,7 +1512,7 @@
 
       if (gmailUrl) {
         const gmailLink = document.createElement("a");
-        gmailLink.className = "btn btn-primary btn-sm";
+        gmailLink.className = "btn btn-primary btn-sm glass-btn";
         gmailLink.href = gmailUrl;
         gmailLink.target = "_blank";
         gmailLink.rel = "noopener noreferrer";
@@ -1523,7 +1523,7 @@
       if (copyPayload) {
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
-        copyBtn.className = gmailUrl ? "btn btn-ghost btn-sm" : "btn btn-primary btn-sm";
+        copyBtn.className = gmailUrl ? "btn btn-ghost btn-sm glass-btn" : "btn btn-primary btn-sm glass-btn";
         copyBtn.textContent = "Copy Message";
         copyBtn.addEventListener("click", async () => {
           const ok = await copyTextToClipboard(copyPayload);
@@ -1537,7 +1537,7 @@
 
       if (mailtoUrl) {
         const mailLink = document.createElement("a");
-        mailLink.className = "btn btn-ghost btn-sm";
+        mailLink.className = "btn btn-ghost btn-sm glass-btn";
         mailLink.href = mailtoUrl;
         mailLink.textContent = "Default Mail App";
         actions.appendChild(mailLink);
@@ -4273,6 +4273,64 @@
     }
   });
 
+  /* ==================== SLIDING LIQUID GLASS INDICATOR FOR PILL TRACKS ==================== */
+  function initLiquidPillSliders() {
+    $$(".filter-pills").forEach((track) => {
+      const pills = Array.from(track.querySelectorAll(".pill"));
+      if (pills.length < 2) return;
+
+      const slider = document.createElement("span");
+      slider.className = "lg-pill-slider";
+      slider.setAttribute("aria-hidden", "true");
+      track.prepend(slider);
+      track.classList.add("has-pill-slider");
+
+      const syncSlider = (instant = false) => {
+        const active = track.querySelector(".pill.is-active") || pills[0];
+        if (!active || active.offsetWidth === 0) {
+          slider.style.opacity = "0";
+          return;
+        }
+        if (instant) slider.style.transition = "none";
+        slider.style.opacity = "1";
+        slider.style.width = `${active.offsetWidth}px`;
+        slider.style.height = `${active.offsetHeight}px`;
+        slider.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+        if (instant) {
+          // Force reflow before restoring spring transition
+          void slider.offsetWidth;
+          slider.style.transition = "";
+        }
+      };
+
+      pills.forEach((pill) => {
+        pill.addEventListener("click", () => {
+          requestAnimationFrame(() => syncSlider(false));
+        });
+      });
+
+      if ("MutationObserver" in window) {
+        new MutationObserver(() => syncSlider(false)).observe(track, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["class"],
+        });
+      }
+
+      if ("ResizeObserver" in window) {
+        new ResizeObserver(() => syncSlider(true)).observe(track);
+      } else {
+        window.addEventListener("resize", () => syncSlider(true), { passive: true });
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => syncSlider(true));
+      }
+
+      requestAnimationFrame(() => syncSlider(true));
+    });
+  }
+
   /* ==================== INIT ==================== */
   $("#footer-year").textContent = String(new Date().getFullYear());
   window.addEventListener("resize", resizeMoodCanvas);
@@ -4282,6 +4340,7 @@
   applyMood(moodMode);
   renderCalendar();
   renderSports("all");
+  initLiquidPillSliders();
   fetchRiyadhWeather();
   triggerReveals(document);
   requestScrollEffects();
