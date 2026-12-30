@@ -697,8 +697,8 @@ html[data-theme="original"] .wave-bg-container {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  padding: 10px 0;
-  margin: -10px 0;
+  padding: 10px 14px;
+  margin: -10px -14px;
 }
 
 .lgtb-scroll-frame::-webkit-scrollbar {

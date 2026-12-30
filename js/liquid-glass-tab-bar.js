@@ -268,13 +268,17 @@
       const rawLensW = (w + 18 * visualLift) * velStretchX;
       const rawLensH = (restH + (liftedH - restH) * visualLift) * velSquashY;
 
-      // Clamp lens horizontally inside [padX, barW - padX] so end tabs never poke past the border
-      const maxInnerW = Math.max(20, barW - padX * 2);
+      // Allow symmetric lift expansion and rubber-band overscroll without pinning to padX
+      // (which previously forced leftward drags/lifts on the first tab to expand rightward).
+      const overscrollPad = dragging || pointerActive ? 14 : 12 * visualLift;
+      const maxInnerW = Math.max(20, barW - padX * 2 + overscrollPad * 2);
       const lensW = Math.max(20, Math.min(rawLensW, maxInnerW));
       const lensH = Math.max(20, rawLensH);
 
       const cx = x + w / 2;
-      const bx = Math.max(padX, Math.min(barW - padX - lensW, cx - lensW / 2));
+      const minBx = padX - overscrollPad;
+      const maxBx = barW - padX + overscrollPad - lensW;
+      const bx = Math.max(minBx, Math.min(maxBx, cx - lensW / 2));
       const by = (barH - lensH) / 2;
 
       lensEl.style.width = `${lensW.toFixed(2)}px`;
