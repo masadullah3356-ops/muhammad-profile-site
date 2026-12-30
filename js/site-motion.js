@@ -85,45 +85,8 @@
       });
     }
 
-    // 3. 3D Perspective Tilt (±6deg) + Cursor Spotlight on Cards
-    const tiltSelectors = [
-      ".note-card",
-      ".weather-hero-card",
-      ".mood-preview-card",
-      ".sports-card",
-      ".calendar-panel",
-      ".milestones-panel",
-      ".gallery-card",
-    ];
-
-    function attach3DTilt(el) {
-      if (el.dataset.smTilt === "1") return;
-      el.dataset.smTilt = "1";
-      el.classList.add("card-3d-tilt");
-      if (!enablePointerFx) return;
-
-      el.addEventListener("pointermove", (e) => {
-        if (e.pointerType !== "mouse") return;
-        const r = el.getBoundingClientRect();
-        const px = (e.clientX - r.left) / Math.max(1, r.width);
-        const py = (e.clientY - r.top) / Math.max(1, r.height);
-        const rx = Math.max(-6, Math.min(6, (0.5 - py) * 12));
-        const ry = Math.max(-6, Math.min(6, (px - 0.5) * 12));
-        el.style.setProperty("--rx", `${rx.toFixed(2)}deg`);
-        el.style.setProperty("--ry", `${ry.toFixed(2)}deg`);
-        el.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
-        el.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
-      });
-
-      el.addEventListener("pointerleave", () => {
-        el.style.setProperty("--rx", "0deg");
-        el.style.setProperty("--ry", "0deg");
-      });
-    }
-
-    tiltSelectors.forEach((sel) => {
-      document.querySelectorAll(sel).forEach(attach3DTilt);
-    });
+    // 3. Card spotlight registration delegated to js/3d-card.js (no competing tilt transform)
+    // Sports News dynamic card choreography handled below.
 
     // 4. Magnetic Buttons (elastic pull via CSS custom properties so :active scale(0.96) composes cleanly)
     if (enablePointerFx) {
@@ -192,13 +155,10 @@
     }
     applyChoreography();
 
-    // Re-apply tilt & choreography when Sports News filters rebuild cards
+    // Re-apply choreography when Sports News filters rebuild cards
     const sportsGrid = document.querySelector("#sports-grid");
     if (sportsGrid && "MutationObserver" in window) {
       new MutationObserver(() => {
-        document.querySelectorAll("#sports-grid .sports-card").forEach((c) => {
-          attach3DTilt(c);
-        });
         applyChoreography();
       }).observe(sportsGrid, { childList: true });
     }

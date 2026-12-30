@@ -1,8 +1,8 @@
 /* ==========================================================================
-   LiquidGlassTabBar — Vanilla JS Port of @pedro21062014 LiquidGlassTabBar
-   Spring-physics sliding & lifting optical glass lens with rubber-band
-   overscroll, velocity stretch/squash, evenodd base cutout, and 1 + 0.16*lift
-   inner optical magnification. Zero dependencies, 60 FPS GPU-composited.
+   LiquidGlassTabBar — Unified Grid-Aligned Spring Optical Glass Engine
+   Exact CSS grid slot alignment, clamped lens inside [padX, barW - padX],
+   synced evenodd cutout & inner magnified layer, rubber-band overscroll,
+   velocity stretch/squash, keyboard nav, ResizeObserver & reduced motion.
    ========================================================================== */
 
 (() => {
@@ -26,7 +26,6 @@
     );
   }
 
-  // Exact rubber-band overscroll formula at both ends
   function rubberBandClamp(val, min, max) {
     if (val < min) {
       return min - 14 * (1 - Math.exp(-(min - val) / 42));
@@ -62,7 +61,6 @@
       containerEl.setAttribute("role", "tablist");
     }
 
-    // Hydrate existing <button> tabs or build from items
     let tabButtons = Array.from(containerEl.querySelectorAll("button"));
     if (tabButtons.length === 0 && Array.isArray(passedItems) && passedItems.length > 0) {
       tabButtons = passedItems.map((item) => {
@@ -73,7 +71,6 @@
         return b;
       });
     }
-
     if (tabButtons.length === 0) return null;
 
     const items = tabButtons.map((btn, idx) => {
@@ -89,10 +86,9 @@
       return { id, labelHtml, button: btn };
     });
 
-    // Clear container and mount the 3 optical layers:
-    // 1. .lgtb-base-tabs (inactive labels punched out under lens with evenodd clip-path)
-    // 2. .lgtb-lens (physical lifting/stretching frosted optical lens with specular & chromatic rim)
-    // 3. .lgtb-mag-layer (clipped active labels magnified by 1 + 0.16 * visualLift)
+    // Dynamic equal-width CSS Grid columns for exact track & slot alignment
+    containerEl.style.setProperty("--lgtb-cols", String(items.length));
+
     const baseTabsEl = document.createElement("div");
     baseTabsEl.className = "lgtb-base-tabs";
     items.forEach((it) => baseTabsEl.appendChild(it.button));
@@ -104,7 +100,8 @@
     lensRimEl.className = "lgtb-lens-rim";
     lensEl.appendChild(lensRimEl);
 
-    const MAG_PAD = 28;
+    const MAG_PAD_X = 0;
+    const MAG_PAD_Y = 10;
     const magLayerEl = document.createElement("div");
     magLayerEl.className = "lgtb-mag-layer";
     magLayerEl.setAttribute("aria-hidden", "true");
@@ -125,7 +122,6 @@
     containerEl.appendChild(lensEl);
     containerEl.appendChild(magLayerEl);
 
-    // Determine initial active index
     let activeIdx = 0;
     if (initialId !== null && initialId !== undefined) {
       const found = items.findIndex((it) => it.id === String(initialId));
@@ -148,17 +144,18 @@
     }
     syncAriaStates();
 
-    // Layout & Spring Physics State
     let slots = [];
     let barW = 0;
     let barH = 0;
+    let padX = 4;
+    let padY = 4;
     let minLeft = 4;
     let maxRight = 100;
     let hasMeasured = false;
 
-    let x = 0;
+    let x = 4;
     let vx = 0;
-    let targetX = 0;
+    let targetX = 4;
 
     let w = 72;
     let vw = 0;
@@ -172,7 +169,6 @@
     let lastTs = 0;
     let tapFlightTimer = null;
 
-    // Pointer / Drag State
     let pointerActive = false;
     let dragging = false;
     let activePointerId = null;
@@ -196,20 +192,26 @@
         return false;
       }
 
-      const barRect = containerEl.getBoundingClientRect();
-      barW = barRect.width;
-      barH = barRect.height;
+      const cs = window.getComputedStyle(containerEl);
+      padX = parseFloat(cs.paddingLeft) || 4;
+      padY = parseFloat(cs.paddingTop) || 4;
+
+      // Prefer layout offsetWidth/offsetHeight so parent 3D transforms never skew slot metrics
+      barW = containerEl.clientWidth;
+      barH = containerEl.clientHeight;
       if (barW <= 0 || barH <= 0) return false;
 
       magTrackEl.style.width = `${barW.toFixed(2)}px`;
       magTrackEl.style.height = `${barH.toFixed(2)}px`;
 
+      const baseLeft = baseTabsEl.offsetLeft;
+      const baseTop = baseTabsEl.offsetTop;
+
       slots = items.map((it, idx) => {
-        const r = it.button.getBoundingClientRect();
-        const left = r.left - barRect.left;
-        const top = r.top - barRect.top;
-        const width = r.width;
-        const height = r.height;
+        const left = baseLeft + it.button.offsetLeft;
+        const top = baseTop + it.button.offsetTop;
+        const width = it.button.offsetWidth;
+        const height = it.button.offsetHeight;
         const ml = magLabels[idx];
         if (ml) {
           ml.style.left = `${left.toFixed(2)}px`;
@@ -226,9 +228,9 @@
       });
 
       if (slots.length === 0) return false;
-      minLeft = slots[0].left;
+      minLeft = Math.max(padX, slots[0].left);
       const last = slots[slots.length - 1];
-      maxRight = last.left + last.width;
+      maxRight = Math.min(barW - padX, last.left + last.width);
 
       const curSlot = slots[activeIdx] || slots[0];
       if (!dragging) {
@@ -255,45 +257,47 @@
       const isReduced = reducedMotionQuery.matches;
       const visualLift = isReduced ? 0 : Math.max(0, lift);
 
-      // Velocity Stretch & Squash + Lifted Size Growth
-      // Rest: (slotWidth, barHeight - 8) -> Lifted: (slotWidth + 24, barHeight + 18)
+      // Velocity stretch & squash + lift height expansion
       const velNorm = isReduced ? 0 : Math.min(1, Math.abs(vx) / 1150);
       const velStretchX = 1 + velNorm * 0.28 * visualLift;
       const velSquashY = 1 - velNorm * 0.14 * visualLift;
 
-      const restH = Math.max(20, barH - 8);
-      const liftedH = barH + 18;
-      const baseW = w + 24 * visualLift;
-      const baseH = restH + (liftedH - restH) * visualLift;
+      const restH = Math.max(20, barH - padY * 2);
+      const liftedH = barH + 14;
+      const rawLensW = (w + 18 * visualLift) * velStretchX;
+      const rawLensH = (restH + (liftedH - restH) * visualLift) * velSquashY;
 
-      const lensW = Math.max(24, baseW * velStretchX);
-      const lensH = Math.max(20, baseH * velSquashY);
+      // Clamp lens horizontally inside [padX, barW - padX] so end tabs never poke past the border
+      const maxInnerW = Math.max(20, barW - padX * 2);
+      const lensW = Math.max(20, Math.min(rawLensW, maxInnerW));
+      const lensH = Math.max(20, rawLensH);
 
       const cx = x + w / 2;
-      const cy = barH / 2;
-      const lx = cx - lensW / 2;
-      const ly = cy - lensH / 2;
+      const bx = Math.max(padX, Math.min(barW - padX - lensW, cx - lensW / 2));
+      const by = (barH - lensH) / 2;
 
       lensEl.style.width = `${lensW.toFixed(2)}px`;
       lensEl.style.height = `${lensH.toFixed(2)}px`;
-      lensEl.style.transform = `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`;
+      lensEl.style.transform = `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0)`;
       lensEl.style.setProperty("--lift", visualLift.toFixed(3));
 
-      // Punch out resting base labels directly beneath the moving optical lens
+      // Sync exact evenodd base cutout to the same clamped (bx, by, lensW, lensH)
       const outerCover = `M-80,-60 H${(barW + 80).toFixed(1)} V${(barH + 60).toFixed(1)} H-80 Z`;
-      const cutoutPill = roundedRectPath(lx, ly, lensW, lensH, lensH / 2);
+      const cutoutPill = roundedRectPath(bx, by, lensW, lensH, lensH / 2);
       const baseClip = `path(evenodd, "${outerCover} ${cutoutPill}")`;
       baseTabsEl.style.clipPath = baseClip;
       baseTabsEl.style.webkitClipPath = baseClip;
 
-      // Clip & optically magnify inner active labels by (1 + 0.16 * visualLift)
-      const magPill = roundedRectPath(lx + MAG_PAD, ly + MAG_PAD, lensW, lensH, lensH / 2);
+      // Sync magnified inner active layer to the exact same clamped (bx, by, lensW, lensH)
+      const magPill = roundedRectPath(bx + MAG_PAD_X, by + MAG_PAD_Y, lensW, lensH, lensH / 2);
       const magClip = `path("${magPill}")`;
       magLayerEl.style.clipPath = magClip;
       magLayerEl.style.webkitClipPath = magClip;
 
-      const magScale = isReduced ? 1 : 1 + 0.16 * visualLift;
-      magTrackEl.style.transformOrigin = `${cx.toFixed(2)}px ${cy.toFixed(2)}px`;
+      const magScale = isReduced ? 1 : 1 + 0.14 * visualLift;
+      const magOriginX = bx + lensW / 2;
+      const magOriginY = by + lensH / 2;
+      magTrackEl.style.transformOrigin = `${magOriginX.toFixed(2)}px ${magOriginY.toFixed(2)}px`;
       magTrackEl.style.transform = `scale(${magScale.toFixed(4)})`;
     }
 
@@ -397,7 +401,7 @@
 
     function ensureActiveTabVisibleInScrollFrame(idx) {
       const frame = containerEl.closest(".lgtb-scroll-frame");
-      if (!frame || frame.scrollWidth <= frame.clientWidth + 2) return;
+      if (!frame || containerEl.offsetWidth <= frame.clientWidth + 2) return;
       const slot = slots[idx];
       if (!slot) return;
       const desiredScroll = slot.center - frame.clientWidth / 2;
@@ -424,7 +428,6 @@
 
     function selectIndex(nextIdx, { silent = false, quickTapLift = false, focusTab = false } = {}) {
       if (nextIdx < 0 || nextIdx >= items.length) return;
-      const changed = nextIdx !== activeIdx;
       activeIdx = nextIdx;
       syncAriaStates();
 
@@ -448,12 +451,11 @@
         items[nextIdx].button.focus({ preventScroll: true });
       }
 
-      if (!silent && typeof onChange === "function" && (changed || !silent)) {
+      if (!silent && typeof onChange === "function") {
         onChange(items[nextIdx].id, nextIdx);
       }
     }
 
-    // Pointer Capture & Real-Time Drag-to-Slide
     containerEl.addEventListener("pointerdown", (e) => {
       if (!enabled()) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -461,7 +463,7 @@
       if (slots.length === 0) return;
 
       const rect = containerEl.getBoundingClientRect();
-      const localX = e.clientX - rect.left;
+      const localX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * barW;
 
       pointerActive = true;
       dragging = false;
@@ -478,7 +480,7 @@
       try {
         containerEl.setPointerCapture(e.pointerId);
       } catch {
-        // Ignore if environment lacks pointer capture
+        // Ignore
       }
 
       if (!reducedMotionQuery.matches) {
@@ -490,7 +492,7 @@
     containerEl.addEventListener("pointermove", (e) => {
       if (!pointerActive || e.pointerId !== activePointerId || !enabled()) return;
       const rect = containerEl.getBoundingClientRect();
-      const localX = e.clientX - rect.left;
+      const localX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * barW;
       const dist = Math.abs(localX - downLocalX);
       if (dist > maxDragDist) maxDragDist = dist;
 
@@ -524,7 +526,7 @@
       }
 
       const rect = containerEl.getBoundingClientRect();
-      const upLocalX = e.clientX - rect.left;
+      const upLocalX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * barW;
       const elapsed = performance.now() - downTime;
       const wasQuickTap = !isCancel && elapsed < 240 && maxDragDist < 3;
       const wasDragging = dragging;
@@ -554,13 +556,11 @@
         const tappedIdx = slotIndexAtPoint(upLocalX);
         selectIndex(tappedIdx, { silent: false, quickTapLift: true, focusTab: false });
       } else if (wasDragging) {
-        // Velocity-projected snap to nearest slot: projectedX = targetX + vx * 0.03
         const projectedX = targetX + vx * 0.03;
         const snapIdx = nearestSlotIndex(projectedX + targetW / 2);
         targetLift = 0;
         selectIndex(snapIdx, { silent: false, quickTapLift: false, focusTab: true });
       } else {
-        // Long press without drag (>240ms, <3px): select slot under pointer and settle lift
         const heldIdx = slotIndexAtPoint(upLocalX);
         targetLift = 0;
         selectIndex(heldIdx, { silent: false, quickTapLift: false, focusTab: false });
@@ -570,7 +570,6 @@
     containerEl.addEventListener("pointerup", (e) => finishPointer(e, false));
     containerEl.addEventListener("pointercancel", (e) => finishPointer(e, true));
 
-    // Handle keyboard Enter/Space, programmatic .click(), and mobile vertical drawer (!enabled())
     items.forEach((it, idx) => {
       it.button.addEventListener("click", (e) => {
         if (suppressSyntheticClick && enabled()) {
@@ -585,7 +584,6 @@
       });
     });
 
-    // Keyboard navigation: ArrowLeft, ArrowRight, Home, End
     containerEl.addEventListener("keydown", (e) => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
       const focusedIdx = items.findIndex((it) => it.button === document.activeElement);
@@ -600,7 +598,6 @@
       selectIndex(next, { silent: false, quickTapLift: true, focusTab: true });
     });
 
-    // ResizeObserver & font-load re-measurement for 1280px+ and 390px
     if ("ResizeObserver" in window) {
       const ro = new ResizeObserver(() => {
         if (measure()) kick();
@@ -659,7 +656,7 @@
     return api;
   }
 
-  // Delegated cursor-tracked optical sheen (--mx, --my) for every .lg-glass-btn and .lgtb-track
+  // Delegated cursor-tracked optical sheen (--mx, --my)
   document.addEventListener(
     "pointermove",
     (e) => {

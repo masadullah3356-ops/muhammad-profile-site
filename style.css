@@ -61,6 +61,9 @@
   --lg-active-rim: rgba(34, 211, 238, 0.42);
   --lg-active-glow: rgba(155, 109, 255, 0.28);
   --lg-mag-grad: linear-gradient(115deg, #a5f3fc 0%, #22d3ee 42%, #f3e8ff 72%, #c4b5fd 100%);
+  --lg-btn-h: 36px;
+  --lg-track-pad: 4px;
+  --lg-track-h: 44px;
 }
 
 /* ==================== WEATHER MOOD PALETTES ==================== */
@@ -701,8 +704,8 @@ html[data-theme="original"] .wave-bg-container {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  padding: 13px 12px;
-  margin: -13px -12px;
+  padding: 10px 0;
+  margin: -10px 0;
 }
 
 .lgtb-scroll-frame::-webkit-scrollbar {
@@ -715,9 +718,11 @@ html[data-theme="original"] .wave-bg-container {
   --mx: 50%;
   --my: 50%;
   position: relative;
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  padding: 4px;
+  height: var(--lg-track-h);
+  padding: var(--lg-track-pad);
   border-radius: 9999px;
   background: var(--lg-track-bg);
   border: 1px solid var(--lg-border);
@@ -734,6 +739,12 @@ html[data-theme="original"] .wave-bg-container {
   user-select: none;
   -webkit-user-select: none;
   overflow: visible;
+}
+
+.main-nav.lgtb-track {
+  flex: 1 1 auto;
+  max-width: 840px;
+  min-width: 0;
 }
 
 .lgtb-track::before {
@@ -753,29 +764,47 @@ html[data-theme="original"] .wave-bg-container {
 .lgtb-base-tabs {
   position: relative;
   z-index: 1;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(var(--lgtb-cols, 3), minmax(max-content, 1fr));
   align-items: center;
-  gap: 2px;
+  width: 100%;
+  height: 100%;
+  gap: 0;
+}
+
+.main-nav .lgtb-base-tabs {
+  grid-template-columns: repeat(var(--lgtb-cols, 8), minmax(0, 1fr));
 }
 
 .lgtb-tab,
 .nav-link,
 .pill {
   position: relative;
-  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   border: 1px solid transparent;
   background: transparent;
   color: var(--lg-inactive-ink);
   font-family: var(--font-sans);
   font-size: 0.81rem;
   font-weight: 600;
+  line-height: 1;
   letter-spacing: -0.005em;
-  padding: 7px 13px;
+  padding: 0 12px;
+  vertical-align: middle;
   border-radius: 9999px;
   cursor: pointer;
   white-space: nowrap;
   transition: color 0.18s ease, opacity 0.18s ease;
   -webkit-tap-highlight-color: transparent;
+}
+
+.main-nav .lgtb-tab {
+  padding: 0 10px;
 }
 
 .lgtb-tab:hover,
@@ -812,7 +841,7 @@ html[data-theme="original"] .wave-bg-container {
   top: 0;
   left: 0;
   width: 80px;
-  height: 32px;
+  height: var(--lg-btn-h);
   border-radius: 9999px;
   pointer-events: none;
   z-index: 2;
@@ -849,10 +878,17 @@ html[data-theme="original"] .wave-bg-container {
   pointer-events: none;
 }
 
-/* Clipped & Optically Magnified Inner Labels Layer (1 + 0.16 * visualLift) */
+/* Clipped & Optically Magnified Inner Labels Layer (synced to clamped lens box) */
+.filter-pills.lgtb-track {
+  min-width: fit-content;
+}
+
 .lgtb-mag-layer {
   position: absolute;
-  inset: -28px;
+  left: 0;
+  right: 0;
+  top: -10px;
+  bottom: -10px;
   z-index: 3;
   pointer-events: none;
   opacity: 0;
@@ -866,27 +902,33 @@ html[data-theme="original"] .wave-bg-container {
 
 .lgtb-mag-track {
   position: absolute;
-  left: 28px;
-  top: 28px;
+  left: 0;
+  top: 10px;
   will-change: transform;
 }
 
 .lgtb-mag-label {
   position: absolute;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   font-family: var(--font-sans);
   font-size: 0.81rem;
   font-weight: 700;
+  line-height: 1;
   letter-spacing: -0.005em;
   white-space: nowrap;
+  padding: 0 12px;
   background-image: var(--lg-mag-grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 1px 6px rgba(6, 4, 12, 0.68));
+}
+
+.main-nav .lgtb-mag-label {
+  padding: 0 10px;
 }
 
 .lgtb-track.is-dragging,
@@ -904,8 +946,12 @@ html[data-theme="original"] .wave-bg-container {
 .live-mood-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
-  padding: 6px 13px;
+  height: var(--lg-btn-h);
+  line-height: 1;
+  padding: 0 14px;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
@@ -1245,40 +1291,67 @@ html[data-theme="original"] .wave-bg-container {
   color: var(--text-dim);
 }
 
-/* ==================== MAX ANIMATION CHOREOGRAPHY, 3D TILT & SHEEN ==================== */
-.card-3d-tilt {
-  --rx: 0deg;
-  --ry: 0deg;
-  --tz: 0px;
+/* ==================== BUTTON-FREE 3D CARD TILT & DEPTH (js/3d-card.js) ==================== */
+.card3d-perspective {
+  perspective: 1000px;
+}
+
+.card3d-surface {
+  --c3d-rx: 0deg;
+  --c3d-ry: 0deg;
   --mx: 50%;
   --my: 50%;
   position: relative;
   transform-style: preserve-3d;
-  transform: perspective(900px) translate3d(0, var(--tz), 0) rotateX(var(--rx)) rotateY(var(--ry));
-  transition: transform 0.26s var(--ease-out), border-color 0.26s var(--ease-out), box-shadow 0.26s var(--ease-out);
+  transform: perspective(1000px) rotateX(var(--c3d-rx)) rotateY(var(--c3d-ry));
+  transition: border-color 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out);
   will-change: transform;
 }
 
-.card-3d-tilt::after {
+.card3d-surface::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: radial-gradient(280px circle at var(--mx) var(--my), rgba(34, 211, 238, 0.14), rgba(139, 92, 246, 0.08) 45%, transparent 72%);
+  background:
+    linear-gradient(180deg, rgba(6, 4, 14, 0.04) 0%, rgba(6, 4, 14, 0.16) 100%),
+    radial-gradient(280px circle at var(--mx) var(--my), rgba(23, 190, 187, 0.14), rgba(239, 62, 54, 0.07) 46%, transparent 74%);
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.24s ease;
   pointer-events: none;
   z-index: 2;
 }
 
-.card-3d-tilt:hover {
-  --tz: -4px;
-  border-color: rgba(34, 211, 238, 0.45);
-  box-shadow: 0 22px 48px rgba(4, 2, 18, 0.58), 0 0 24px rgba(139, 92, 246, 0.22);
+@media (hover: hover) and (pointer: fine) {
+  .card3d-surface.is-tilting {
+    border-color: var(--glass-border-hover);
+    box-shadow: 0 26px 56px rgba(6, 4, 12, 0.58), 0 0 24px var(--lg-active-glow);
+  }
+
+  .card3d-surface.is-tilting::after {
+    opacity: 1;
+  }
+
+  .card3d-z40 {
+    transform: translateZ(40px);
+    transform-style: preserve-3d;
+  }
+
+  .card3d-z50 {
+    transform: translateZ(50px);
+    transform-style: preserve-3d;
+  }
 }
 
-.card-3d-tilt:hover::after {
-  opacity: 1;
+@media (hover: none), (pointer: coarse) {
+  .card3d-surface {
+    transform: none !important;
+  }
+
+  .card3d-z40,
+  .card3d-z50 {
+    transform: none !important;
+  }
 }
 
 /* Alternating Section Entrance Choreography */
@@ -1600,12 +1673,17 @@ p {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 9px 18px;
+  height: var(--lg-btn-h);
+  line-height: 1;
+  vertical-align: middle;
+  padding: 0 18px;
   white-space: nowrap;
 }
 
 .btn-sm {
-  padding: 7px 14px;
+  height: var(--lg-btn-h);
+  line-height: 1;
+  padding: 0 14px;
   font-size: 0.81rem;
 }
 
@@ -1662,8 +1740,12 @@ p {
 .text-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 6px 13px;
+  height: var(--lg-btn-h);
+  line-height: 1;
+  padding: 0 14px;
+  vertical-align: middle;
   font-size: 0.79rem;
 }
 
@@ -1983,24 +2065,15 @@ p {
 }
 
 .note-card {
-  --rx: 0deg;
-  --ry: 0deg;
-  --tz: 0px;
-  --mx: 50%;
-  --my: 50%;
   position: relative;
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow: hidden;
   background: linear-gradient(155deg, rgba(22, 16, 46, 0.84) 0%, rgba(10, 7, 20, 0.92) 100%);
   border: 1px solid rgba(139, 92, 246, 0.24);
   box-shadow: 0 18px 40px rgba(4, 2, 18, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  transform-style: preserve-3d;
-  transform: perspective(900px) translate3d(0, var(--tz), 0) rotateX(var(--rx)) rotateY(var(--ry));
-  transition: transform 0.28s var(--ease-out), border-color 0.28s var(--ease-out), box-shadow 0.28s var(--ease-out);
-  will-change: transform, opacity;
+  transition: border-color 0.28s var(--ease-out), box-shadow 0.28s var(--ease-out);
 }
 
 .note-card::before {
@@ -2008,37 +2081,25 @@ p {
   position: absolute;
   inset: 0 0 auto 0;
   height: 2px;
+  border-radius: inherit;
   background: linear-gradient(90deg, #8b5cf6, #22d3ee, transparent);
   opacity: 0.45;
   transition: opacity 0.28s var(--ease-out);
   pointer-events: none;
 }
 
-.note-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(280px circle at var(--mx) var(--my), rgba(34, 211, 238, 0.14), rgba(139, 92, 246, 0.08) 45%, transparent 72%);
-  opacity: 0;
-  transition: opacity 0.25s ease;
-  pointer-events: none;
-}
-
 .note-card:hover {
-  --tz: -6px;
   border-color: rgba(34, 211, 238, 0.52);
   box-shadow: 0 26px 56px rgba(4, 2, 18, 0.68), 0 0 28px rgba(139, 92, 246, 0.26), 0 0 0 1px rgba(34, 211, 238, 0.35);
 }
 
-.note-card:hover::before,
-.note-card:hover::after {
+.note-card:hover::before {
   opacity: 1;
 }
 
 .note-card > * {
   position: relative;
   z-index: 1;
-  transform: translateZ(16px);
 }
 
 .note-card.is-hidden {
@@ -2540,22 +2601,25 @@ p {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+
+.hockey-action-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .controls-label {
   font-family: var(--font-mono);
   font-size: 0.74rem;
   font-weight: 600;
+  line-height: 1;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-dim);
-}
-
-.hockey-action-btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  vertical-align: middle;
 }
 
 .hockey-hint {
@@ -3056,8 +3120,12 @@ p {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 7px 14px;
+  height: var(--lg-btn-h);
+  line-height: 1;
+  padding: 0 14px;
+  vertical-align: middle;
   font-size: 0.8rem;
   font-weight: 600;
 }
@@ -3490,6 +3558,7 @@ p {
     top: var(--header-h);
     left: 16px;
     right: 16px;
+    height: auto;
     flex-direction: column;
     align-items: stretch;
     padding: 10px;
@@ -3511,14 +3580,17 @@ p {
   }
 
   .main-nav .lgtb-base-tabs {
+    display: flex;
     flex-direction: column;
     align-items: stretch;
+    height: auto;
     gap: 4px;
   }
 
   .main-nav .lgtb-tab {
-    text-align: left;
-    padding: 10px 14px;
+    justify-content: flex-start;
+    height: var(--lg-btn-h);
+    padding: 0 14px;
     border-radius: 9999px;
     font-size: 0.88rem;
   }
@@ -3630,7 +3702,10 @@ p {
   .choreo-item,
   .aurora-band,
   .eyebrow,
-  .bento-card .card-icon {
+  .bento-card .card-icon,
+  .card3d-surface,
+  .card3d-z40,
+  .card3d-z50 {
     transform: none !important;
     opacity: 1 !important;
     filter: none !important;
