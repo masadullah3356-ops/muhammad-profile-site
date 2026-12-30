@@ -1159,13 +1159,47 @@ html[data-theme="original"] .wave-bg-container {
   perspective: 500px;
 }
 
-.kinetic-wordmark {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: clamp(14px, 2.6vw, 32px);
-  margin: 6px 0 10px;
-  perspective: 500px;
+.pixel-headline-wrap {
+  position: relative;
+  width: min(100%, 960px);
+  margin: 8px auto 12px;
+  container-type: inline-size;
+}
+
+.pxh-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.pxh-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: clamp(160px, 34cqw, 300px);
+  overflow: visible;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.pxh-px {
+  fill: #FAD8D6;
+  fill-opacity: 0.28;
+  transition: filter 0.22s ease;
+}
+
+.pxh-px.is-lit {
+  filter: drop-shadow(0 0 4px rgba(23, 190, 187, 0.55));
+}
+
+.pxh-px.is-brushed {
+  filter: drop-shadow(0 0 7px rgba(239, 62, 54, 0.78));
 }
 
 .s31-bracket-heading {
