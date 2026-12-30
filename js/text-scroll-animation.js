@@ -123,6 +123,7 @@
     const techStage = document.querySelector("#tech-stack-stage");
     const techChips = Array.from(document.querySelectorAll(".tech-chip"));
     const s31StageV1 = document.querySelector('[data-s31-block="v1"]');
+    const s31StickyV1 = s31StageV1 ? s31StageV1.querySelector(".s31-sticky") : null;
     const s31CharsV1 = s31StageV1 ? Array.from(s31StageV1.querySelectorAll(".char")) : [];
     const s31StageV2 = document.querySelector('[data-s31-block="v2"]');
     const s31IconsV2 = s31StageV2 ? Array.from(s31StageV2.querySelectorAll(".s31-icon-tile")) : [];
@@ -150,6 +151,10 @@
         ch.style.transform = "none";
         ch.style.opacity = "1";
       });
+      if (s31StickyV1) {
+        s31StickyV1.style.transform = "none";
+        s31StickyV1.style.opacity = "1";
+      }
       s31IconsV2.forEach((icon) => {
         icon.style.transform = "none";
         icon.style.opacity = "1";
@@ -234,19 +239,29 @@
         return clamp((vh - r.top) / Math.max(1, r.height));
       };
 
-      if (s31StageV1 && s31CharsV1.length > 0) {
+      if (s31StageV1) {
         const p = getStageProgress(s31StageV1);
-        const t = clamp(p / 0.5);
-        const u = 1 - t;
-        const center = (s31CharsV1.length - 1) / 2;
-        s31CharsV1.forEach((ch, i) => {
-          const d = i - center;
-          const tx = d * 50 * u;
-          const rx = d * 50 * u;
-          const op = clamp(0.15 + t * 0.85);
-          ch.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0) rotateX(${rx.toFixed(1)}deg)`;
-          ch.style.opacity = op.toFixed(3);
-        });
+        if (s31StickyV1) {
+          // Bleed/crossfade smoothly into Stage V2 as user scrolls past the midpoint
+          const bleedT = clamp((p - 0.42) / 0.48);
+          const sc = 1 + bleedT * 0.1;
+          const op = clamp(1 - bleedT * 0.92);
+          s31StickyV1.style.transform = `scale(${sc.toFixed(3)})`;
+          s31StickyV1.style.opacity = op.toFixed(3);
+        }
+        if (s31CharsV1.length > 0) {
+          const t = clamp(p / 0.5);
+          const u = 1 - t;
+          const center = (s31CharsV1.length - 1) / 2;
+          s31CharsV1.forEach((ch, i) => {
+            const d = i - center;
+            const tx = d * 50 * u;
+            const rx = d * 50 * u;
+            const op = clamp(0.15 + t * 0.85);
+            ch.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0) rotateX(${rx.toFixed(1)}deg)`;
+            ch.style.opacity = op.toFixed(3);
+          });
+        }
       }
 
       if (s31StageV2 && s31IconsV2.length > 0) {

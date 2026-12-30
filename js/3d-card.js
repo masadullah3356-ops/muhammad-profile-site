@@ -14,9 +14,16 @@
   const MAX_TILT_DEG = 10.5;
 
   const CARD_SELECTORS = [
+    ".hero",
+    ".profile-orb-card",
+    ".bento-card",
+    ".spotlight-card",
+    ".tech-stack-stage",
+    ".notes-toolbar",
     ".note-card",
     ".weather-hero-card",
     ".mood-preview-card",
+    ".notice-banner",
     ".sports-card",
     ".gallery-card",
     ".calendar-panel",
@@ -120,7 +127,19 @@
 
     function markDepthLayers(el) {
       // Tag existing children with depth classes — NEVER inject buttons or arrows
-      if (el.matches(".note-card")) {
+      if (el.matches(".hero")) {
+        el.querySelectorAll(".hero-content").forEach((c) => c.classList.add("card3d-z40"));
+      } else if (el.matches(".profile-orb-card")) {
+        el.querySelectorAll(".orb-center").forEach((c) => c.classList.add("card3d-z50"));
+      } else if (el.matches(".bento-card")) {
+        el.querySelectorAll(".card-icon, h3").forEach((c) => c.classList.add("card3d-z50"));
+        el.querySelectorAll("p, .card-link").forEach((c) => c.classList.add("card3d-z40"));
+      } else if (el.matches(".spotlight-card")) {
+        el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z50"));
+        el.querySelectorAll("p, .spotlight-pills").forEach((c) => c.classList.add("card3d-z40"));
+      } else if (el.matches(".notice-banner")) {
+        el.querySelectorAll("strong, p").forEach((c) => c.classList.add("card3d-z40"));
+      } else if (el.matches(".note-card")) {
         el.querySelectorAll(".note-card-top, h3").forEach((c) => c.classList.add("card3d-z50"));
         el.querySelectorAll("p").forEach((c) => c.classList.add("card3d-z40"));
       } else if (el.matches(".gallery-card")) {
@@ -181,9 +200,10 @@
           const px = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
           const py = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
 
-          // Exact mapping: rotateX (+10.5deg to -10.5deg), rotateY (-10.5deg to +10.5deg)
-          st.targetRx = (0.5 - py) * (MAX_TILT_DEG * 2);
-          st.targetRy = (px - 0.5) * (MAX_TILT_DEG * 2);
+          // Exact mapping: rotateX (+maxTilt to -maxTilt), rotateY (-maxTilt to +maxTilt)
+          const maxTilt = r.width > 680 ? 5.2 : MAX_TILT_DEG;
+          st.targetRx = (0.5 - py) * (maxTilt * 2);
+          st.targetRy = (px - 0.5) * (maxTilt * 2);
 
           el.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
           el.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);

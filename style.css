@@ -1115,14 +1115,17 @@ html[data-theme="original"] .wave-bg-container {
 .s31-stage {
   position: relative;
   min-height: 210vh;
+  z-index: 1;
 }
 
 .s31-stage--overlap-2 {
-  margin-top: -100vh;
+  margin-top: -110vh;
+  z-index: 2;
 }
 
 .s31-stage--overlap-3 {
   margin-top: -95vh;
+  z-index: 3;
 }
 
 .s31-sticky {
@@ -1155,10 +1158,10 @@ html[data-theme="original"] .wave-bg-container {
 .pixel-headline-wrap {
   position: relative;
   display: block;
-  --pxh-size: clamp(2.0px, 0.34vw + 0.9px, 4.2px);
+  --pxh-size: clamp(5.2px, 1.05vw + 1.4px, 14.5px);
   width: calc(var(--pxh-cols, 54.8) * var(--pxh-size));
-  max-width: 100%;
-  margin: 10px auto 14px;
+  max-width: min(92vw, 820px);
+  margin: 12px auto 16px;
   pointer-events: auto;
 }
 
@@ -1994,7 +1997,7 @@ p {
 }
 
 .bento-card:hover {
-  transform: translateY(-4px);
+  transform: perspective(1000px) rotateX(var(--c3d-rx, 0deg)) rotateY(var(--c3d-ry, 0deg)) translateY(-4px);
   border-color: var(--glass-border-hover);
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--glass-border-hover);
 }
