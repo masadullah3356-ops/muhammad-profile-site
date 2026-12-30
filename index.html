@@ -40,30 +40,23 @@
         </span>
       </a>
 
-      <nav class="main-nav lg-bar" id="main-nav" role="tablist" aria-label="Primary navigation">
-        <div class="lg-cutout" id="lg-cutout" aria-hidden="true"></div>
-        <div class="lg-lens" id="lg-lens" aria-hidden="true">
-          <span class="lg-lens-rim"></span>
-        </div>
-        <div class="lg-tabs" id="lg-tabs">
-          <button class="nav-link lg-tab is-active" id="tab-overview" role="tab" aria-selected="true" aria-controls="section-overview" tabindex="0" data-nav="overview" type="button">Overview</button>
-          <button class="nav-link lg-tab" id="tab-notes" role="tab" aria-selected="false" aria-controls="section-notes" tabindex="-1" data-nav="notes" type="button">Class Notes</button>
-          <button class="nav-link lg-tab" id="tab-calendar" role="tab" aria-selected="false" aria-controls="section-calendar" tabindex="-1" data-nav="calendar" type="button">Calendar</button>
-          <button class="nav-link lg-tab" id="tab-game" role="tab" aria-selected="false" aria-controls="section-game" tabindex="-1" data-nav="game" type="button">3D Game</button>
-          <button class="nav-link lg-tab" id="tab-gallery" role="tab" aria-selected="false" aria-controls="section-gallery" tabindex="-1" data-nav="gallery" type="button">AI Gallery</button>
-          <button class="nav-link lg-tab" id="tab-weather" role="tab" aria-selected="false" aria-controls="section-weather" tabindex="-1" data-nav="weather" type="button">Weather</button>
-          <button class="nav-link lg-tab" id="tab-sports" role="tab" aria-selected="false" aria-controls="section-sports" tabindex="-1" data-nav="sports" type="button">Sports News</button>
-          <button class="nav-link lg-tab" id="tab-contact" role="tab" aria-selected="false" aria-controls="section-contact" tabindex="-1" data-nav="contact" type="button">Contact</button>
-        </div>
-        <div class="lg-active-layer" id="lg-active-layer" aria-hidden="true"></div>
+      <nav class="main-nav" id="main-nav" role="tablist" aria-label="Primary navigation">
+        <button class="nav-link is-active" id="tab-overview" role="tab" aria-selected="true" aria-controls="section-overview" tabindex="0" data-nav="overview" type="button">Overview</button>
+        <button class="nav-link" id="tab-notes" role="tab" aria-selected="false" aria-controls="section-notes" tabindex="-1" data-nav="notes" type="button">Class Notes</button>
+        <button class="nav-link" id="tab-calendar" role="tab" aria-selected="false" aria-controls="section-calendar" tabindex="-1" data-nav="calendar" type="button">Calendar</button>
+        <button class="nav-link" id="tab-game" role="tab" aria-selected="false" aria-controls="section-game" tabindex="-1" data-nav="game" type="button">3D Game</button>
+        <button class="nav-link" id="tab-gallery" role="tab" aria-selected="false" aria-controls="section-gallery" tabindex="-1" data-nav="gallery" type="button">AI Gallery</button>
+        <button class="nav-link" id="tab-weather" role="tab" aria-selected="false" aria-controls="section-weather" tabindex="-1" data-nav="weather" type="button">Weather</button>
+        <button class="nav-link" id="tab-sports" role="tab" aria-selected="false" aria-controls="section-sports" tabindex="-1" data-nav="sports" type="button">Sports News</button>
+        <button class="nav-link" id="tab-contact" role="tab" aria-selected="false" aria-controls="section-contact" tabindex="-1" data-nav="contact" type="button">Contact</button>
       </nav>
 
       <div class="header-actions">
-        <button class="live-mood-chip glass-btn" id="header-weather-chip" data-nav="weather" type="button" title="Jump to Weather">
+        <button class="live-mood-chip glass-btn lg-glass-btn" id="header-weather-chip" data-nav="weather" type="button" title="Jump to Weather">
           <span class="chip-dot" aria-hidden="true"></span>
           <span id="header-weather-text">Riyadh --°C</span>
         </button>
-        <button class="mobile-menu-btn glass-btn" id="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="main-nav">
+        <button class="mobile-menu-btn glass-btn lg-glass-btn" id="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="main-nav">
           <span></span><span></span><span></span>
         </button>
       </div>
@@ -263,16 +256,18 @@
             placeholder="Search notes (e.g. API, index.html, canvas, Vercel, spec.md)…"
             autocomplete="off"
           />
-          <button class="notes-clear-btn glass-btn" id="notes-clear-btn" type="button" aria-label="Clear search" hidden>✕</button>
+          <button class="notes-clear-btn glass-btn lg-glass-btn" id="notes-clear-btn" type="button" aria-label="Clear search" hidden>✕</button>
         </div>
 
-        <div class="filter-pills" id="notes-filters" role="tablist" aria-label="Filter class notes by topic">
-          <button class="pill is-active" data-notes-filter="all" type="button">All (5)</button>
-          <button class="pill" data-notes-filter="architecture" type="button">Architecture</button>
-          <button class="pill" data-notes-filter="html-css" type="button">HTML &amp; CSS</button>
-          <button class="pill" data-notes-filter="canvas-js" type="button">JS &amp; Canvas</button>
-          <button class="pill" data-notes-filter="deploy" type="button">Git &amp; Deploy</button>
-          <button class="pill" data-notes-filter="specs-3d" type="button">Specs &amp; 3D</button>
+        <div class="lgtb-scroll-frame">
+          <div class="filter-pills" id="notes-filters" role="tablist" aria-label="Filter class notes by topic">
+            <button class="pill is-active" data-notes-filter="all" type="button">All (5)</button>
+            <button class="pill" data-notes-filter="architecture" type="button">Architecture</button>
+            <button class="pill" data-notes-filter="html-css" type="button">HTML &amp; CSS</button>
+            <button class="pill" data-notes-filter="canvas-js" type="button">JS &amp; Canvas</button>
+            <button class="pill" data-notes-filter="deploy" type="button">Git &amp; Deploy</button>
+            <button class="pill" data-notes-filter="specs-3d" type="button">Specs &amp; 3D</button>
+          </div>
         </div>
       </div>
 
@@ -325,7 +320,7 @@
 
       <div class="glass-card notes-empty" id="notes-empty" hidden>
         <p>No class notes matched <strong id="notes-empty-query"></strong>.</p>
-        <button class="btn btn-ghost btn-sm glass-btn" id="notes-reset-btn" type="button">Reset Search &amp; Filters</button>
+        <button class="btn btn-ghost btn-sm glass-btn lg-glass-btn" id="notes-reset-btn" type="button">Reset Search &amp; Filters</button>
       </div>
     </section>
 
@@ -338,9 +333,9 @@
           <p>Click any date to add, edit, or delete an event note. Everything persists in your browser via <code>localStorage</code>.</p>
         </div>
         <div class="calendar-controls">
-          <button class="btn btn-ghost btn-sm glass-btn" id="cal-prev" type="button" aria-label="Previous month">← Prev</button>
-          <button class="btn btn-primary btn-sm glass-btn" id="cal-today" type="button">Today</button>
-          <button class="btn btn-ghost btn-sm glass-btn" id="cal-next" type="button" aria-label="Next month">Next →</button>
+          <button class="btn btn-ghost btn-sm glass-btn lg-glass-btn" id="cal-prev" type="button" aria-label="Previous month">← Prev</button>
+          <button class="btn btn-primary btn-sm glass-btn lg-glass-btn" id="cal-today" type="button">Today</button>
+          <button class="btn btn-ghost btn-sm glass-btn lg-glass-btn" id="cal-next" type="button" aria-label="Next month">Next →</button>
         </div>
       </div>
 
@@ -360,7 +355,7 @@
         <aside class="glass-card milestones-panel reveal">
           <div class="panel-header-row">
             <h3>Saved Milestones</h3>
-            <button class="text-btn glass-btn" id="cal-reset-demo" type="button" title="Restore example milestones if deleted">Reset samples</button>
+            <button class="text-btn glass-btn lg-glass-btn" id="cal-reset-demo" type="button" title="Restore example milestones if deleted">Reset samples</button>
           </div>
           <p class="muted-small">Jump straight to any saved note or click a day on the calendar to add a new one.</p>
           <ul class="milestone-list" id="milestone-list"></ul>
@@ -415,7 +410,7 @@
             <div class="overlay-card">
               <h3 id="hockey-overlay-title">Cyber-Striker 3D</h3>
               <p id="hockey-overlay-text">Drag mouse or finger inside your cyan half to strike. Smash fast for spin, sparks, and high-MPH shots!</p>
-              <button class="btn btn-primary glass-btn" id="hockey-start-btn" type="button">Drop Puck &amp; Play</button>
+              <button class="btn btn-primary glass-btn lg-glass-btn" id="hockey-start-btn" type="button">Drop Puck &amp; Play</button>
             </div>
           </div>
         </div>
@@ -424,16 +419,18 @@
         <div class="hockey-controls-bar">
           <div class="difficulty-group" role="group" aria-label="AI Difficulty">
             <span class="controls-label">Difficulty</span>
-            <div class="filter-pills">
-              <button class="pill is-active" data-difficulty="normal" type="button">Normal</button>
-              <button class="pill" data-difficulty="pro" type="button">Pro</button>
-              <button class="pill" data-difficulty="insane" type="button">Insane</button>
+            <div class="lgtb-scroll-frame">
+              <div class="filter-pills" id="difficulty-filters" role="tablist" aria-label="AI Difficulty">
+                <button class="pill is-active" data-difficulty="normal" type="button">Normal</button>
+                <button class="pill" data-difficulty="pro" type="button">Pro</button>
+                <button class="pill" data-difficulty="insane" type="button">Insane</button>
+              </div>
             </div>
           </div>
 
           <div class="hockey-action-btns">
-            <button class="btn btn-ghost btn-sm glass-btn" id="hockey-sfx-btn" type="button" aria-pressed="false">🔊 SFX: On</button>
-            <button class="btn btn-primary btn-sm glass-btn" id="hockey-restart-btn" type="button">↻ Restart</button>
+            <button class="btn btn-ghost btn-sm glass-btn lg-glass-btn" id="hockey-sfx-btn" type="button" aria-pressed="false">🔊 SFX: On</button>
+            <button class="btn btn-primary btn-sm glass-btn lg-glass-btn" id="hockey-restart-btn" type="button">↻ Restart</button>
           </div>
         </div>
 
@@ -449,10 +446,12 @@
           <h2 id="gallery-title">AI Images &amp; Looping Videos</h2>
           <p>Lightweight, relative-path gallery slots inside <code>assets/</code>. Click any item to inspect it in the smooth lightbox modal.</p>
         </div>
-        <div class="filter-pills" role="tablist" aria-label="Gallery filters">
-          <button class="pill is-active" data-gallery-filter="all" type="button">All</button>
-          <button class="pill" data-gallery-filter="image" type="button">Images</button>
-          <button class="pill" data-gallery-filter="video" type="button">Featured Video</button>
+        <div class="lgtb-scroll-frame">
+          <div class="filter-pills" id="gallery-filters" role="tablist" aria-label="Gallery filters">
+            <button class="pill is-active" data-gallery-filter="all" type="button">All</button>
+            <button class="pill" data-gallery-filter="image" type="button">Images</button>
+            <button class="pill" data-gallery-filter="video" type="button">Featured Video</button>
+          </div>
         </div>
       </div>
 
@@ -510,7 +509,7 @@
               <strong class="featured-title">Arduino Uno to Synthwave Riyadh Loop</strong>
               <span class="featured-desc">A sleek zoom into an Arduino Uno with extension wires, transitioning into a glowing coding screen, and looping into a dark violet/cyan synthwave Riyadh skyline grid.</span>
             </div>
-            <button class="btn btn-ghost btn-sm featured-expand-btn glass-btn" type="button">Expand in Lightbox ↗</button>
+            <button class="btn btn-ghost btn-sm featured-expand-btn glass-btn lg-glass-btn" type="button">Expand in Lightbox ↗</button>
           </figcaption>
         </figure>
       </div>
@@ -524,7 +523,7 @@
           <h2 id="weather-title">Riyadh Weather &amp; Mood Engine</h2>
           <p>Live weather from Open-Meteo (no API key required) automatically adjusts the entire site’s atmosphere.</p>
         </div>
-        <button class="btn btn-primary btn-sm glass-btn" id="weather-refresh" type="button">↻ Refresh Weather</button>
+        <button class="btn btn-primary btn-sm glass-btn lg-glass-btn" id="weather-refresh" type="button">↻ Refresh Weather</button>
       </div>
 
       <div class="weather-layout">
@@ -563,33 +562,16 @@
         <div class="glass-card mood-preview-card reveal">
           <h3>Weather Mood Preview</h3>
           <p class="muted-small">Teachers and visitors can preview every animated atmosphere anytime—or switch to <strong>Original</strong> for the signature Cinnabar &amp; Tropical Teal palette.</p>
-          <div class="mood-btn-grid">
-            <button class="mood-select-btn glass-btn" data-set-mood="auto" type="button">
-              <span>🎨</span>
-              <strong>Original</strong>
-              <small>Cinnabar &amp; Teal</small>
-            </button>
-            <button class="mood-select-btn glass-btn" data-set-mood="sunny" type="button">
-              <span>☀️</span>
-              <strong>Sunny</strong>
-              <small>Golden glow</small>
-            </button>
-            <button class="mood-select-btn glass-btn" data-set-mood="rain" type="button">
-              <span>🌧️</span>
-              <strong>Rain</strong>
-              <small>Slate &amp; drops</small>
-            </button>
-            <button class="mood-select-btn glass-btn" data-set-mood="cloudy" type="button">
-              <span>☁️</span>
-              <strong>Cloudy</strong>
-              <small>Drifting clouds</small>
-            </button>
-            <button class="mood-select-btn glass-btn" data-set-mood="night" type="button">
-              <span>🌙</span>
-              <strong>Night</strong>
-              <small>Stars &amp; violet</small>
-            </button>
+          <div class="lgtb-scroll-frame mood-tab-scroll">
+            <div class="filter-pills mood-tab-bar" id="mood-tab-bar" role="tablist" aria-label="Theme and Weather Mood Switcher">
+              <button class="pill is-active" data-set-mood="auto" type="button">🎨 Original</button>
+              <button class="pill" data-set-mood="sunny" type="button">☀️ Sunny</button>
+              <button class="pill" data-set-mood="rain" type="button">🌧️ Rain</button>
+              <button class="pill" data-set-mood="cloudy" type="button">☁️ Cloudy</button>
+              <button class="pill" data-set-mood="night" type="button">🌙 Night</button>
+            </div>
           </div>
+          <p class="mood-tab-caption" id="mood-tab-caption">Cinnabar (#EF3E36), Tropical Teal (#17BEBB) &amp; Shadow Grey (#2E282A) signature dark glass.</p>
         </div>
       </div>
     </section>
@@ -602,11 +584,13 @@
           <h2 id="sports-title">Football / Soccer News</h2>
           <p>CORS-safe headlines and an optional widget slot—easily swappable in <code>SPORTS_CONFIG</code> inside <code>script.js</code>.</p>
         </div>
-        <div class="filter-pills" id="sports-filters" role="tablist" aria-label="Football news categories">
-          <button class="pill is-active" data-sports-filter="all" type="button">All</button>
-          <button class="pill" data-sports-filter="international" type="button">International</button>
-          <button class="pill" data-sports-filter="saudi" type="button">Saudi Pro League</button>
-          <button class="pill" data-sports-filter="ucl" type="button">Champions League</button>
+        <div class="lgtb-scroll-frame">
+          <div class="filter-pills" id="sports-filters" role="tablist" aria-label="Football news categories">
+            <button class="pill is-active" data-sports-filter="all" type="button">All</button>
+            <button class="pill" data-sports-filter="international" type="button">International</button>
+            <button class="pill" data-sports-filter="saudi" type="button">Saudi Pro League</button>
+            <button class="pill" data-sports-filter="ucl" type="button">Champions League</button>
+          </div>
         </div>
       </div>
 
@@ -656,9 +640,9 @@
           </div>
 
           <div class="form-actions">
-            <button class="btn btn-primary glass-btn" type="submit" id="contact-submit">Send via Gmail</button>
-            <a class="btn btn-ghost glass-btn" id="mailto-direct" href="https://mail.google.com/mail/?view=cm&fs=1&to=muhammad.asadullah%40example.com&su=Hello%20from%20your%20profile%20website" target="_blank" rel="noopener noreferrer">Open in Gmail</a>
-            <button class="btn btn-ghost btn-sm glass-btn" id="copy-email-btn" type="button">Copy Email</button>
+            <button class="btn btn-primary glass-btn lg-glass-btn" type="submit" id="contact-submit">Send via Gmail</button>
+            <a class="btn btn-ghost glass-btn lg-glass-btn" id="mailto-direct" href="https://mail.google.com/mail/?view=cm&fs=1&to=muhammad.asadullah%40example.com&su=Hello%20from%20your%20profile%20website" target="_blank" rel="noopener noreferrer">Open in Gmail</a>
+            <button class="btn btn-ghost btn-sm glass-btn lg-glass-btn" id="copy-email-btn" type="button">Copy Email</button>
           </div>
 
           <div class="form-feedback" id="contact-feedback" role="status" aria-live="polite" hidden></div>
@@ -787,7 +771,7 @@
 
   <!-- Corner Weather Mood Preview Switcher (ShinyButton Gleam Edge) -->
   <div class="mood-corner-switcher" id="mood-corner-switcher" aria-label="Weather Mood Preview Switcher">
-    <button class="corner-toggle shiny-btn glass-btn" id="corner-toggle" type="button" aria-expanded="false" aria-controls="corner-menu" title="Preview Weather Mood">
+    <button class="corner-toggle shiny-btn glass-btn lg-glass-btn" id="corner-toggle" type="button" aria-expanded="false" aria-controls="corner-menu" title="Preview Weather Mood">
       <span class="shiny-gleam" aria-hidden="true"></span>
       <span class="shiny-dots" aria-hidden="true"></span>
       <span class="shiny-sheen" aria-hidden="true"></span>
@@ -799,11 +783,11 @@
     <div class="corner-menu glass-card" id="corner-menu" hidden>
       <p class="corner-menu-title">Weather Mood Preview</p>
       <div class="corner-mood-list">
-        <button class="glass-btn" data-set-mood="auto" type="button">🎨 Original</button>
-        <button class="glass-btn" data-set-mood="sunny" type="button">☀️ Sunny</button>
-        <button class="glass-btn" data-set-mood="rain" type="button">🌧️ Rain</button>
-        <button class="glass-btn" data-set-mood="cloudy" type="button">☁️ Cloudy</button>
-        <button class="glass-btn" data-set-mood="night" type="button">🌙 Night</button>
+        <button class="glass-btn lg-glass-btn" data-set-mood="auto" type="button">🎨 Original</button>
+        <button class="glass-btn lg-glass-btn" data-set-mood="sunny" type="button">☀️ Sunny</button>
+        <button class="glass-btn lg-glass-btn" data-set-mood="rain" type="button">🌧️ Rain</button>
+        <button class="glass-btn lg-glass-btn" data-set-mood="cloudy" type="button">☁️ Cloudy</button>
+        <button class="glass-btn lg-glass-btn" data-set-mood="night" type="button">🌙 Night</button>
       </div>
     </div>
   </div>
@@ -816,7 +800,7 @@
           <span class="eyebrow small" id="event-modal-date-label">Date</span>
           <h3 id="event-modal-title">Edit Event Note</h3>
         </div>
-        <button class="icon-close glass-btn" id="event-modal-close" type="button" aria-label="Close modal">✕</button>
+        <button class="icon-close glass-btn lg-glass-btn" id="event-modal-close" type="button" aria-label="Close modal">✕</button>
       </div>
       <form id="event-form">
         <div class="field-group">
@@ -828,10 +812,10 @@
           <textarea id="event-note-input" rows="4" maxlength="400" placeholder="Add details, reminders, or checklist items…"></textarea>
         </div>
         <div class="modal-actions">
-          <button class="btn btn-danger btn-sm glass-btn" id="event-delete-btn" type="button" hidden>Delete</button>
+          <button class="btn btn-danger btn-sm glass-btn lg-glass-btn" id="event-delete-btn" type="button" hidden>Delete</button>
           <div class="modal-actions-right">
-            <button class="btn btn-ghost btn-sm glass-btn" id="event-cancel-btn" type="button">Cancel</button>
-            <button class="btn btn-primary btn-sm glass-btn" type="submit">Save Note</button>
+            <button class="btn btn-ghost btn-sm glass-btn lg-glass-btn" id="event-cancel-btn" type="button">Cancel</button>
+            <button class="btn btn-primary btn-sm glass-btn lg-glass-btn" type="submit">Save Note</button>
           </div>
         </div>
       </form>
@@ -841,7 +825,7 @@
   <!-- Gallery Lightbox Modal -->
   <div class="modal-backdrop lightbox-backdrop" id="lightbox-modal" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" hidden>
     <div class="lightbox-card glass-card">
-      <button class="icon-close lightbox-close glass-btn" id="lightbox-close" type="button" aria-label="Close lightbox">✕</button>
+      <button class="icon-close lightbox-close glass-btn lg-glass-btn" id="lightbox-close" type="button" aria-label="Close lightbox">✕</button>
       <div class="lightbox-media" id="lightbox-media"></div>
       <div class="lightbox-footer">
         <div>
@@ -849,8 +833,8 @@
           <p id="lightbox-caption"></p>
         </div>
         <div class="lightbox-nav">
-          <button class="btn btn-ghost btn-sm glass-btn" id="lightbox-prev" type="button" aria-label="Previous item">← Prev</button>
-          <button class="btn btn-ghost btn-sm glass-btn" id="lightbox-next" type="button" aria-label="Next item">Next →</button>
+          <button class="btn btn-ghost btn-sm glass-btn lg-glass-btn" id="lightbox-prev" type="button" aria-label="Previous item">← Prev</button>
+          <button class="btn btn-ghost btn-sm glass-btn lg-glass-btn" id="lightbox-next" type="button" aria-label="Next item">Next →</button>
         </div>
       </div>
     </div>
@@ -861,6 +845,7 @@
   </footer>
 
   <!-- Script loads Three.js reliably with multi-CDN fallback + playable 2D fallback -->
+  <script src="js/liquid-glass-tab-bar.js" defer></script>
   <script src="script.js" defer></script>
   <script src="js/wave-background.js" defer></script>
   <script src="js/text-scroll-animation.js" defer></script>

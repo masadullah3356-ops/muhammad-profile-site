@@ -179,7 +179,7 @@
     });
 
     if (liquidGlass) {
-      liquidGlass.setActive(targetId);
+      liquidGlass.setActive(targetId, { silent: true, pulseLift: updateHash });
     }
 
     if (updateHash && history.replaceState) {
@@ -217,6 +217,7 @@
   }
 
   navButtons.forEach((btn) => {
+    if (btn.closest("#main-nav")) return;
     btn.addEventListener("click", (e) => {
       e.preventDefault();
       switchSection(btn.dataset.nav, { scroll: true });
@@ -233,410 +234,31 @@
   const moodCtx = moodCanvas.getContext("2d");
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ==================== LIQUID GLASS TAB BAR ENGINE ==================== */
-  const liquidGlass = (() => {
-    const bar = $("#main-nav");
-    const lens = $("#lg-lens");
-    const cutout = $("#lg-cutout");
-    const activeLayer = $("#lg-active-layer");
-    if (!bar || !lens || !cutout || !activeLayer || headerLinks.length === 0) return null;
+  /* ==================== UNIFIED LIQUID GLASS TAB BAR INSTANCES ==================== */
+  const mountGlassBar = (el, cfg) =>
+    typeof window.initLiquidGlassTabBar === "function"
+      ? window.initLiquidGlassTabBar(el, cfg)
+      : null;
 
-    // Build mirrored crisp active labels inside the clipped overlay
-    activeLayer.innerHTML = "";
-    const activeLabels = headerLinks.map((tab) => {
-      const span = document.createElement("span");
-      span.className = "lg-active-label";
-      span.textContent = tab.textContent.trim();
-      activeLayer.appendChild(span);
-      return span;
-    });
+  const liquidGlass = mountGlassBar(mainNav, {
+    items: [
+      { id: "overview", label: "Overview" },
+      { id: "notes", label: "Class Notes" },
+      { id: "calendar", label: "Calendar" },
+      { id: "game", label: "3D Game" },
+      { id: "gallery", label: "AI Gallery" },
+      { id: "weather", label: "Weather" },
+      { id: "sports", label: "Sports News" },
+      { id: "contact", label: "Contact" },
+    ],
+    initialId: "overview",
+    isEnabled: () => window.innerWidth > 1120,
+    onChange(navId) {
+      switchSection(navId, { scroll: true });
+    },
+  });
 
-    const isDesktopBar = () => window.innerWidth > 1120 && bar.offsetWidth > 0;
-    const rubberBand = (d, limit = 18) =>
-      Math.sign(d) * limit * (1 - Math.exp(-Math.abs(d) / (limit * 2.2)));
-
-    function roundedRectPath(x, y, w, h, r) {
-      const rr = Math.max(0, Math.min(r, w / 2, h / 2));
-      return (
-        `M${(x + rr).toFixed(2)},${y.toFixed(2)} ` +
-        `H${(x + w - rr).toFixed(2)} ` +
-        `A${rr.toFixed(2)},${rr.toFixed(2)} 0 0 1 ${(x + w).toFixed(2)},${(y + rr).toFixed(2)} ` +
-        `V${(y + h - rr).toFixed(2)} ` +
-        `A${rr.toFixed(2)},${rr.toFixed(2)} 0 0 1 ${(x + w - rr).toFixed(2)},${(y + h).toFixed(2)} ` +
-        `H${(x + rr).toFixed(2)} ` +
-        `A${rr.toFixed(2)},${rr.toFixed(2)} 0 0 1 ${x.toFixed(2)},${(y + h - rr).toFixed(2)} ` +
-        `V${(y + rr).toFixed(2)} ` +
-        `A${rr.toFixed(2)},${rr.toFixed(2)} 0 0 1 ${(x + rr).toFixed(2)},${y.toFixed(2)} Z`
-      );
-    }
-
-    let metrics = [];
-    let barW = 0;
-    let barH = 0;
-    let minX = 5;
-    let maxX = 5;
-    const PAD_Y = 5;
-
-    // Spring state
-    let curX = 5;
-    let curW = 80;
-    let velX = 0;
-    let velW = 0;
-    let curLift = 0;
-    let velLift = 0;
-
-    let targetX = 5;
-    let targetW = 80;
-    let targetLift = 0;
-
-    let activeIndex = Math.max(
-      0,
-      headerLinks.findIndex((b) => b.classList.contains("is-active"))
-    );
-    let initialized = false;
-    let rafId = null;
-    let lastTs = 0;
-    let liftPulseTimer = null;
-
-    // Drag state
-    let pointerDown = false;
-    let isDragging = false;
-    let activePointerId = null;
-    let dragStartX = 0;
-    let suppressNextClick = false;
-    let dragOffset = 0;
-
-    function measure() {
-      if (!isDesktopBar()) {
-        bar.classList.remove("is-ready");
-        return false;
-      }
-      const barRect = bar.getBoundingClientRect();
-      barW = barRect.width;
-      barH = barRect.height;
-
-      metrics = headerLinks.map((tab, i) => {
-        const r = tab.getBoundingClientRect();
-        const left = r.left - barRect.left;
-        const width = r.width;
-        const label = activeLabels[i];
-        if (label) {
-          label.style.width = `${width}px`;
-        }
-        return {
-          left,
-          width,
-          center: left + width / 2,
-          nav: tab.dataset.nav,
-        };
-      });
-
-      if (metrics.length === 0) return false;
-      minX = metrics[0].left;
-      const last = metrics[metrics.length - 1];
-      maxX = last.left + last.width;
-
-      const m = metrics[activeIndex] || metrics[0];
-      targetX = m.left;
-      targetW = m.width;
-
-      if (!initialized) {
-        curX = targetX;
-        curW = targetW;
-        velX = 0;
-        velW = 0;
-        initialized = true;
-      }
-
-      bar.classList.add("is-ready");
-      applyVisuals();
-      return true;
-    }
-
-    function applyVisuals() {
-      if (!isDesktopBar() || metrics.length === 0) return;
-      const lensH = Math.max(24, barH - PAD_Y * 2);
-
-      // Velocity-driven stretch & squash (disabled when user prefers reduced motion)
-      const speedStretch = prefersReducedMotion
-        ? 0
-        : Math.min(0.14, Math.abs(velX) * 0.00018);
-      const liftScale = prefersReducedMotion ? 0 : curLift * 0.075;
-      const sx = 1 + speedStretch + liftScale;
-      const sy = 1 - speedStretch * 0.55 + liftScale * 1.15;
-
-      lens.style.width = `${curW.toFixed(2)}px`;
-      lens.style.transform = `translate3d(${curX.toFixed(2)}px, ${(-curLift * 1.5).toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-
-      // Dynamic lift glow
-      const glowAlpha = (0.34 + curLift * 0.24).toFixed(3);
-      lens.style.boxShadow =
-        `inset 0 1.5px 1px rgba(255, 255, 255, ${(0.58 + curLift * 0.22).toFixed(2)}), ` +
-        `inset 0 -1.5px 1px rgba(34, 211, 238, ${(0.36 + curLift * 0.2).toFixed(2)}), ` +
-        `inset 0 0 14px rgba(155, 109, 255, ${(0.24 + curLift * 0.14).toFixed(2)}), ` +
-        `0 ${(6 + curLift * 6).toFixed(1)}px ${(20 + curLift * 12).toFixed(1)}px rgba(8, 4, 28, ${(0.52 + curLift * 0.15).toFixed(2)}), ` +
-        `0 0 ${(20 + curLift * 16).toFixed(1)}px rgba(155, 109, 255, ${glowAlpha})`;
-
-      // Compute exact scaled lens box for crisp path clipping & evenodd cutout
-      const scaledW = curW * sx;
-      const scaledH = lensH * sy;
-      const cx = curX + curW / 2;
-      const cy = PAD_Y + lensH / 2 - curLift * 1.5;
-      const rx = cx - scaledW / 2;
-      const ry = cy - scaledH / 2;
-      const pillPath = roundedRectPath(rx, ry, scaledW, scaledH, scaledH / 2);
-
-      // Evenodd cutout removes the dimmed resting layer directly beneath the lens
-      const outerPath = roundedRectPath(0, 0, barW, barH, barH / 2);
-      cutout.style.clipPath = `path(evenodd, "${outerPath} ${pillPath}")`;
-      cutout.style.webkitClipPath = `path(evenodd, "${outerPath} ${pillPath}")`;
-
-      // Clip mirrored active labels to the exact moving lens pill
-      activeLayer.style.clipPath = `path("${pillPath}")`;
-      activeLayer.style.webkitClipPath = `path("${pillPath}")`;
-    }
-
-    function stepPhysics(ts) {
-      const dt = Math.min((ts - lastTs) / 1000, 0.032) || 0.016;
-      lastTs = ts;
-
-      if (prefersReducedMotion) {
-        curX = targetX;
-        curW = targetW;
-        curLift = 0;
-        velX = 0;
-        velW = 0;
-        velLift = 0;
-        applyVisuals();
-        rafId = null;
-        return;
-      }
-
-      const stiffX = isDragging ? 460 : 320;
-      const dampX = isDragging ? 34 : 26;
-      const stiffW = 300;
-      const dampW = 26;
-      const stiffL = 340;
-      const dampL = 24;
-
-      const ax = (targetX - curX) * stiffX - velX * dampX;
-      velX += ax * dt;
-      curX += velX * dt;
-
-      const aw = (targetW - curW) * stiffW - velW * dampW;
-      velW += aw * dt;
-      curW += velW * dt;
-
-      const al = (targetLift - curLift) * stiffL - velLift * dampL;
-      velLift += al * dt;
-      curLift += velLift * dt;
-
-      applyVisuals();
-
-      const settled =
-        Math.abs(targetX - curX) < 0.08 &&
-        Math.abs(velX) < 0.4 &&
-        Math.abs(targetW - curW) < 0.08 &&
-        Math.abs(velW) < 0.4 &&
-        Math.abs(targetLift - curLift) < 0.005 &&
-        Math.abs(velLift) < 0.02;
-
-      if (!settled || isDragging) {
-        rafId = requestAnimationFrame(stepPhysics);
-      } else {
-        curX = targetX;
-        curW = targetW;
-        curLift = targetLift;
-        velX = 0;
-        velW = 0;
-        velLift = 0;
-        applyVisuals();
-        rafId = null;
-      }
-    }
-
-    function kick() {
-      if (!rafId && isDesktopBar()) {
-        lastTs = performance.now();
-        rafId = requestAnimationFrame(stepPhysics);
-      }
-    }
-
-    function setActive(navId, options = {}) {
-      const idx = headerLinks.findIndex((b) => b.dataset.nav === navId);
-      if (idx === -1) return;
-      const changed = idx !== activeIndex;
-      activeIndex = idx;
-
-      if (!isDesktopBar()) return;
-      if (metrics.length === 0) measure();
-      const m = metrics[idx];
-      if (!m) return;
-
-      targetX = m.left;
-      targetW = m.width;
-
-      if (changed && !options.fromDrag && !prefersReducedMotion) {
-        targetLift = 0.85;
-        clearTimeout(liftPulseTimer);
-        liftPulseTimer = setTimeout(() => {
-          if (!pointerDown) {
-            targetLift = 0;
-            kick();
-          }
-        }, 170);
-      }
-      kick();
-    }
-
-    function nearestIndex(centerX) {
-      let bestIdx = 0;
-      let bestDist = Infinity;
-      metrics.forEach((m, i) => {
-        const d = Math.abs(centerX - m.center);
-        if (d < bestDist) {
-          bestDist = d;
-          bestIdx = i;
-        }
-      });
-      return bestIdx;
-    }
-
-    bar.addEventListener("pointerdown", (e) => {
-      if (!isDesktopBar()) return;
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      if (metrics.length === 0) measure();
-
-      const barRect = bar.getBoundingClientRect();
-      const localX = e.clientX - barRect.left;
-
-      pointerDown = true;
-      isDragging = false;
-      activePointerId = e.pointerId;
-      dragStartX = localX;
-      dragOffset = localX - (curX + curW / 2);
-      if (Math.abs(dragOffset) > curW * 0.6) dragOffset = 0;
-
-      // Lift immediately on hold/tap for tactile liquid glass feel
-      if (!prefersReducedMotion) {
-        targetLift = 1;
-        kick();
-      }
-    });
-
-    bar.addEventListener("pointermove", (e) => {
-      if (!pointerDown || e.pointerId !== activePointerId || !isDesktopBar()) return;
-      const barRect = bar.getBoundingClientRect();
-      const localX = e.clientX - barRect.left;
-
-      if (!isDragging && Math.abs(localX - dragStartX) > 6) {
-        isDragging = true;
-        bar.classList.add("is-dragging");
-        try {
-          bar.setPointerCapture(e.pointerId);
-        } catch {
-          // Ignore if capture unsupported
-        }
-      }
-
-      if (isDragging) {
-        const desiredCenter = localX - dragOffset;
-        const nearIdx = nearestIndex(desiredCenter);
-        const w = metrics[nearIdx].width;
-        const rawLeft = desiredCenter - w / 2;
-        const maxLeft = maxX - w;
-        if (rawLeft < minX) {
-          targetX = minX + rubberBand(rawLeft - minX);
-        } else if (rawLeft > maxLeft) {
-          targetX = maxLeft + rubberBand(rawLeft - maxLeft);
-        } else {
-          targetX = rawLeft;
-        }
-        targetW = w;
-        kick();
-      }
-    });
-
-    function endPointer(e) {
-      if (!pointerDown || (e.pointerId !== undefined && e.pointerId !== activePointerId)) return;
-      const wasDragging = isDragging;
-      pointerDown = false;
-      isDragging = false;
-      activePointerId = null;
-      bar.classList.remove("is-dragging");
-      targetLift = 0;
-
-      if (wasDragging) {
-        suppressNextClick = true;
-        const snapIdx = nearestIndex(targetX + targetW / 2);
-        const snapTab = headerLinks[snapIdx];
-        if (snapTab) {
-          switchSection(snapTab.dataset.nav);
-          snapTab.focus({ preventScroll: true });
-        }
-        setTimeout(() => {
-          suppressNextClick = false;
-        }, 80);
-      } else {
-        kick();
-      }
-    }
-
-    bar.addEventListener("pointerup", endPointer);
-    bar.addEventListener("pointercancel", endPointer);
-
-    // Prevent ghost click right after dragging
-    bar.addEventListener(
-      "click",
-      (e) => {
-        if (suppressNextClick) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      },
-      true
-    );
-
-    // Full keyboard navigation (Left / Right / Home / End)
-    bar.addEventListener("keydown", (e) => {
-      if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-      const currentIdx = headerLinks.indexOf(document.activeElement);
-      const baseIdx = currentIdx >= 0 ? currentIdx : activeIndex;
-      let nextIdx = baseIdx;
-
-      if (e.key === "ArrowRight") nextIdx = (baseIdx + 1) % headerLinks.length;
-      else if (e.key === "ArrowLeft") nextIdx = (baseIdx - 1 + headerLinks.length) % headerLinks.length;
-      else if (e.key === "Home") nextIdx = 0;
-      else if (e.key === "End") nextIdx = headerLinks.length - 1;
-
-      e.preventDefault();
-      const targetTab = headerLinks[nextIdx];
-      targetTab.focus();
-      switchSection(targetTab.dataset.nav);
-    });
-
-    if ("ResizeObserver" in window) {
-      const ro = new ResizeObserver(() => {
-        if (measure()) kick();
-      });
-      ro.observe(bar);
-    }
-    window.addEventListener("resize", () => {
-      if (measure()) kick();
-    });
-
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => {
-        if (measure()) kick();
-      });
-    }
-
-    requestAnimationFrame(() => {
-      measure();
-    });
-
-    return { setActive, measure };
-  })();
+  let moodGlassBar = null;
 
   let currentMood = "original";
   let detectedMood = getFallbackMoodByTime();
@@ -819,6 +441,14 @@
     }
   }
 
+  const MOOD_CAPTIONS = {
+    original: "Cinnabar (#EF3E36), Tropical Teal (#17BEBB) & Shadow Grey (#2E282A) signature dark glass.",
+    sunny: "Warm golden glow with soft sunlit particles across the glass surfaces.",
+    rain: "Cool slate atmosphere with angled raindrops and sapphire highlights.",
+    cloudy: "Calm lavender-slate mist with drifting atmospheric cloud orbs.",
+    night: "Deep cosmic violet & neon cyan starfield with occasional shooting stars.",
+  };
+
   function applyMood(newMode) {
     moodMode = newMode === "original" ? "auto" : newMode;
     safeStorageSet(STORAGE_KEYS.moodMode, moodMode);
@@ -832,15 +462,36 @@
     $("#overview-mood-label").textContent = `${meta.label}${modeLabel}`;
     $("#weather-active-mood").textContent = `${meta.label}${modeLabel}`;
     $("#corner-mood-icon").textContent = meta.icon;
+    const moodCap = $("#mood-tab-caption");
+    if (moodCap) moodCap.textContent = MOOD_CAPTIONS[currentMood] || MOOD_CAPTIONS.original;
 
-    $$("[data-set-mood]").forEach((btn) => {
+    $$("#corner-menu [data-set-mood]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.setMood === moodMode);
     });
+    if (moodGlassBar) {
+      moodGlassBar.setActive(moodMode, { silent: true });
+    }
 
     seedMoodParticles();
   }
 
-  $$("[data-set-mood]").forEach((btn) => {
+  moodGlassBar = mountGlassBar($("#mood-tab-bar"), {
+    items: [
+      { id: "auto", label: "🎨 Original" },
+      { id: "sunny", label: "☀️ Sunny" },
+      { id: "rain", label: "🌧️ Rain" },
+      { id: "cloudy", label: "☁️ Cloudy" },
+      { id: "night", label: "🌙 Night" },
+    ],
+    initialId: moodMode === "original" ? "auto" : moodMode,
+    onChange(selectedMode) {
+      applyMood(selectedMode);
+      $("#corner-menu").hidden = true;
+      $("#corner-toggle").setAttribute("aria-expanded", "false");
+    },
+  });
+
+  $$("#corner-menu [data-set-mood]").forEach((btn) => {
     btn.addEventListener("click", () => {
       applyMood(btn.dataset.setMood);
       $("#corner-menu").hidden = true;
@@ -1170,15 +821,19 @@
     if (video.readyState >= 1) markReady();
   });
 
-  $$("[data-gallery-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const filter = btn.dataset.galleryFilter;
-      $$("[data-gallery-filter]").forEach((b) => b.classList.toggle("is-active", b === btn));
+  mountGlassBar($("#gallery-filters"), {
+    items: [
+      { id: "all", label: "All" },
+      { id: "image", label: "Images" },
+      { id: "video", label: "Featured Video" },
+    ],
+    initialId: "all",
+    onChange(filter) {
       galleryCards.forEach((card) => {
         const match = filter === "all" || card.dataset.mediaType === filter;
         card.classList.toggle("is-hidden", !match);
       });
-    });
+    },
   });
 
   function openLightbox(index) {
@@ -1326,18 +981,26 @@
       notesSearchInput.focus();
     });
 
-    notesFilterBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        activeNotesFilter = btn.dataset.notesFilter;
-        notesFilterBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+    const notesGlassBar = mountGlassBar($("#notes-filters"), {
+      items: [
+        { id: "all", label: "All (5)" },
+        { id: "architecture", label: "Architecture" },
+        { id: "html-css", label: "HTML & CSS" },
+        { id: "canvas-js", label: "JS & Canvas" },
+        { id: "deploy", label: "Git & Deploy" },
+        { id: "specs-3d", label: "Specs & 3D" },
+      ],
+      initialId: "all",
+      onChange(cat) {
+        activeNotesFilter = cat;
         filterClassNotes();
-      });
+      },
     });
 
     notesResetBtn.addEventListener("click", () => {
       notesSearchInput.value = "";
       activeNotesFilter = "all";
-      notesFilterBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.notesFilter === "all"));
+      if (notesGlassBar) notesGlassBar.setActive("all", { silent: true, pulseLift: true });
       filterClassNotes();
     });
   }
@@ -1369,7 +1032,7 @@
       p.textContent = item.summary;
 
       const a = document.createElement("a");
-      a.className = "sports-link glass-btn";
+      a.className = "sports-link glass-btn lg-glass-btn";
       a.href = item.url;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
@@ -1383,11 +1046,17 @@
     });
   }
 
-  $$("[data-sports-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      $$("[data-sports-filter]").forEach((b) => b.classList.toggle("is-active", b === btn));
-      renderSports(btn.dataset.sportsFilter);
-    });
+  mountGlassBar($("#sports-filters"), {
+    items: [
+      { id: "all", label: "All" },
+      { id: "international", label: "International" },
+      { id: "saudi", label: "Saudi Pro League" },
+      { id: "ucl", label: "Champions League" },
+    ],
+    initialId: "all",
+    onChange(cat) {
+      renderSports(cat);
+    },
   });
 
   /* ==================== CONTACT FORM ==================== */
@@ -1513,7 +1182,7 @@
 
       if (gmailUrl) {
         const gmailLink = document.createElement("a");
-        gmailLink.className = "btn btn-primary btn-sm glass-btn";
+        gmailLink.className = "btn btn-primary btn-sm glass-btn lg-glass-btn";
         gmailLink.href = gmailUrl;
         gmailLink.target = "_blank";
         gmailLink.rel = "noopener noreferrer";
@@ -1524,7 +1193,7 @@
       if (copyPayload) {
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
-        copyBtn.className = gmailUrl ? "btn btn-ghost btn-sm glass-btn" : "btn btn-primary btn-sm glass-btn";
+        copyBtn.className = gmailUrl ? "btn btn-ghost btn-sm glass-btn lg-glass-btn" : "btn btn-primary btn-sm glass-btn lg-glass-btn";
         copyBtn.textContent = "Copy Message";
         copyBtn.addEventListener("click", async () => {
           const ok = await copyTextToClipboard(copyPayload);
@@ -1538,7 +1207,7 @@
 
       if (mailtoUrl) {
         const mailLink = document.createElement("a");
-        mailLink.className = "btn btn-ghost btn-sm glass-btn";
+        mailLink.className = "btn btn-ghost btn-sm glass-btn lg-glass-btn";
         mailLink.href = mailtoUrl;
         mailLink.textContent = "Default Mail App";
         actions.appendChild(mailLink);
@@ -4190,11 +3859,16 @@
       }
     });
 
-    diffBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        difficulty = btn.dataset.difficulty;
-        diffBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
-      });
+    mountGlassBar($("#difficulty-filters"), {
+      items: [
+        { id: "normal", label: "Normal" },
+        { id: "pro", label: "Pro" },
+        { id: "insane", label: "Insane" },
+      ],
+      initialId: difficulty,
+      onChange(nextDiff) {
+        difficulty = nextDiff;
+      },
     });
 
     syncHud();
@@ -4274,64 +3948,6 @@
     }
   });
 
-  /* ==================== SLIDING LIQUID GLASS INDICATOR FOR PILL TRACKS ==================== */
-  function initLiquidPillSliders() {
-    $$(".filter-pills").forEach((track) => {
-      const pills = Array.from(track.querySelectorAll(".pill"));
-      if (pills.length < 2) return;
-
-      const slider = document.createElement("span");
-      slider.className = "lg-pill-slider";
-      slider.setAttribute("aria-hidden", "true");
-      track.prepend(slider);
-      track.classList.add("has-pill-slider");
-
-      const syncSlider = (instant = false) => {
-        const active = track.querySelector(".pill.is-active") || pills[0];
-        if (!active || active.offsetWidth === 0) {
-          slider.style.opacity = "0";
-          return;
-        }
-        if (instant) slider.style.transition = "none";
-        slider.style.opacity = "1";
-        slider.style.width = `${active.offsetWidth}px`;
-        slider.style.height = `${active.offsetHeight}px`;
-        slider.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
-        if (instant) {
-          // Force reflow before restoring spring transition
-          void slider.offsetWidth;
-          slider.style.transition = "";
-        }
-      };
-
-      pills.forEach((pill) => {
-        pill.addEventListener("click", () => {
-          requestAnimationFrame(() => syncSlider(false));
-        });
-      });
-
-      if ("MutationObserver" in window) {
-        new MutationObserver(() => syncSlider(false)).observe(track, {
-          subtree: true,
-          attributes: true,
-          attributeFilter: ["class"],
-        });
-      }
-
-      if ("ResizeObserver" in window) {
-        new ResizeObserver(() => syncSlider(true)).observe(track);
-      } else {
-        window.addEventListener("resize", () => syncSlider(true), { passive: true });
-      }
-
-      if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(() => syncSlider(true));
-      }
-
-      requestAnimationFrame(() => syncSlider(true));
-    });
-  }
-
   /* ==================== INIT ==================== */
   $("#footer-year").textContent = String(new Date().getFullYear());
   window.addEventListener("resize", resizeMoodCanvas);
@@ -4341,7 +3957,6 @@
   applyMood(moodMode);
   renderCalendar();
   renderSports("all");
-  initLiquidPillSliders();
   fetchRiyadhWeather();
   triggerReveals(document);
   requestScrollEffects();

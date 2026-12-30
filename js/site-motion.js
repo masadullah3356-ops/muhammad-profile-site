@@ -125,7 +125,7 @@
       document.querySelectorAll(sel).forEach(attach3DTilt);
     });
 
-    // 4. Magnetic Buttons (elastic pull toward cursor)
+    // 4. Magnetic Buttons (elastic pull via CSS custom properties so :active scale(0.96) composes cleanly)
     if (enablePointerFx) {
       const magSelectors = [
         "#contact-submit",
@@ -140,12 +140,14 @@
         btn.addEventListener("pointermove", (e) => {
           if (e.pointerType !== "mouse") return;
           const r = btn.getBoundingClientRect();
-          const dx = (e.clientX - (r.left + r.width / 2)) * 0.24;
-          const dy = (e.clientY - (r.top + r.height / 2)) * 0.28;
-          btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+          const dx = (e.clientX - (r.left + r.width / 2)) * 0.22;
+          const dy = (e.clientY - (r.top + r.height / 2)) * 0.26;
+          btn.style.setProperty("--mag-x", `${dx.toFixed(1)}px`);
+          btn.style.setProperty("--mag-y", `${dy.toFixed(1)}px`);
         });
         btn.addEventListener("pointerleave", () => {
-          btn.style.transform = "";
+          btn.style.setProperty("--mag-x", "0px");
+          btn.style.setProperty("--mag-y", "0px");
         });
       });
     }
