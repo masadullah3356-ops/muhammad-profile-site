@@ -1154,9 +1154,12 @@ html[data-theme="original"] .wave-bg-container {
 
 .pixel-headline-wrap {
   position: relative;
-  width: min(100%, 960px);
-  margin: 8px auto 12px;
-  container-type: inline-size;
+  display: block;
+  --pxh-size: clamp(2.0px, 0.34vw + 0.9px, 4.2px);
+  width: calc(var(--pxh-cols, 54.8) * var(--pxh-size));
+  max-width: 100%;
+  margin: 10px auto 14px;
+  pointer-events: auto;
 }
 
 .pxh-sr {
@@ -1175,24 +1178,28 @@ html[data-theme="original"] .wave-bg-container {
   display: block;
   width: 100%;
   height: auto;
-  max-height: clamp(160px, 34cqw, 300px);
   overflow: visible;
   cursor: crosshair;
+  pointer-events: all;
   touch-action: pan-y;
 }
 
 .pxh-px {
   fill: #FAD8D6;
-  fill-opacity: 0.28;
+  fill-opacity: 0.92;
   transition: filter 0.22s ease;
 }
 
+body:not([data-mood="original"]) .pxh-px {
+  fill: #f3f1ff;
+}
+
 .pxh-px.is-lit {
-  filter: drop-shadow(0 0 4px rgba(23, 190, 187, 0.55));
+  filter: drop-shadow(0 0 3px rgba(23, 190, 187, 0.48));
 }
 
 .pxh-px.is-brushed {
-  filter: drop-shadow(0 0 7px rgba(239, 62, 54, 0.78));
+  filter: drop-shadow(0 0 6px rgba(239, 62, 54, 0.72));
 }
 
 .s31-bracket-heading {

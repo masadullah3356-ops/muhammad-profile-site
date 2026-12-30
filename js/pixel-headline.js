@@ -227,6 +227,7 @@
     svg.setAttribute("viewBox", `0 0 ${totalW.toFixed(2)} ${totalH.toFixed(2)}`);
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    root.style.setProperty("--pxh-cols", totalW.toFixed(2));
 
     const pxSize = 0.86;
     const frag = document.createDocumentFragment();
@@ -287,7 +288,7 @@
       };
     }
 
-    svg.addEventListener(
+    root.addEventListener(
       "pointermove",
       (e) => {
         if (e.pointerType !== "mouse" || reducedMotionQuery.matches) return;
@@ -299,7 +300,7 @@
       { passive: true }
     );
 
-    svg.addEventListener(
+    root.addEventListener(
       "pointerleave",
       () => {
         pointerSvg.active = false;
@@ -360,7 +361,7 @@
           const dy = p.gy - pointerSvg.y;
           const dist = Math.hypot(dx, dy);
           if (dist < RADIUS && dist > 0.001) {
-            const force = (1 - dist / RADIUS) * 2.25;
+            const force = (1 - dist / RADIUS) * 2.65;
             targetOffsetX = (dx / dist) * force;
             targetOffsetY = (dy / dist) * force;
             beingRepelled = true;
@@ -387,32 +388,38 @@
         p.el.setAttribute("y", p.y.toFixed(3));
         p.el.style.opacity = alpha.toFixed(3);
 
-        // 3. Multi-stage traveling wave shimmer + 4-stop Original color cycling + cursor brush glow
+        // 3. Original-only traveling wave shimmer + brushed accent highlight; crisp #FAD8D6 base
+        const isOriginal = document.body.dataset.mood === "original";
+        if (!isOriginal) {
+          p.el.classList.remove("is-lit", "is-brushed");
+          p.el.style.fill = "";
+          p.el.style.fillOpacity = "0.92";
+          continue;
+        }
+
         const distToSweep = Math.abs(p.gx - waveHeadX);
-        const sweepHit = distToSweep < 4.4 ? 1 - distToSweep / 4.4 : 0;
-        const diagPulse = Math.sin(p.gx * 0.24 + p.gy * 0.35 - diagWave) > 0.72 ? 1 : 0;
+        const sweepHit = distToSweep < 2.6 ? 1 - distToSweep / 2.6 : 0;
         const sparkle =
-          Math.sin(tSec * 3.1 + p.sparkleSeed * 42) * Math.cos(tSec * 1.9 + p.gx * 0.4) > 0.84
+          Math.sin(tSec * 2.8 + p.sparkleSeed * 42) * Math.cos(tSec * 1.7 + p.gx * 0.45) > 0.9
             ? 1
             : 0;
 
-        const isLit = sweepHit > 0.25 || diagPulse > 0 || sparkle > 0;
+        const isLit = (sweepHit > 0.35 && p.sparkleSeed > 0.55) || sparkle > 0;
         if (p.brush > 0.12) {
           p.el.classList.add("is-brushed");
           p.el.classList.remove("is-lit");
-          p.el.style.fill = p.brush > 0.55 ? "#17BEBB" : "#EF3E36";
-          p.el.style.fillOpacity = (0.85 + p.brush * 0.15).toFixed(2);
+          p.el.style.fill = p.brush > 0.62 ? "#17BEBB" : p.brush > 0.32 ? "#EDB88B" : "#EF3E36";
+          p.el.style.fillOpacity = "1";
         } else if (isLit) {
           p.el.classList.add("is-lit");
           p.el.classList.remove("is-brushed");
-          const cyclePos = tSec * 0.26 + p.gx * 0.018 + p.gy * 0.014;
+          const cyclePos = tSec * 0.28 + p.gx * 0.022 + p.gy * 0.016;
           p.el.style.fill = lerpColor(cyclePos);
-          p.el.style.fillOpacity = (0.82 + sweepHit * 0.18).toFixed(2);
+          p.el.style.fillOpacity = "1";
         } else {
           p.el.classList.remove("is-lit", "is-brushed");
           p.el.style.fill = "";
-          const breath = 0.26 + Math.sin(tSec * 1.5 + p.gx * 0.12 + p.gy * 0.2) * 0.08;
-          p.el.style.fillOpacity = breath.toFixed(2);
+          p.el.style.fillOpacity = "0.9";
         }
       }
 
