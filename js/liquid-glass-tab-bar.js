@@ -173,9 +173,10 @@
     let dragging = false;
     let activePointerId = null;
     let downTime = 0;
+    let downClientX = 0;
     let downLocalX = 0;
+    let startLensX = 0;
     let maxDragDist = 0;
-    let grabOffset = 0;
     let suppressSyntheticClick = false;
 
     function clearDisabledInlineStyles() {
@@ -462,20 +463,25 @@
       measure();
       if (slots.length === 0) return;
 
-      const rect = containerEl.getBoundingClientRect();
-      const localX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * barW;
+      const rect = baseTabsEl.getBoundingClientRect();
+      const trackWidth = Math.max(1, baseTabsEl.offsetWidth || rect.width);
+      const localX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * trackWidth + baseTabsEl.offsetLeft;
 
       pointerActive = true;
       dragging = false;
       activePointerId = e.pointerId;
       downTime = performance.now();
+      downClientX = e.clientX;
       downLocalX = localX;
       maxDragDist = 0;
       clearTimeout(tapFlightTimer);
 
       const lensCenter = x + w / 2;
       const insideLens = Math.abs(localX - lensCenter) <= w * 0.58;
-      grabOffset = insideLens ? localX - lensCenter : 0;
+      const maxStartLeft = Math.max(minLeft, maxRight - w);
+      startLensX = insideLens
+        ? x
+        : Math.max(minLeft, Math.min(maxStartLeft, localX - w / 2));
 
       try {
         containerEl.setPointerCapture(e.pointerId);
@@ -491,9 +497,11 @@
 
     containerEl.addEventListener("pointermove", (e) => {
       if (!pointerActive || e.pointerId !== activePointerId || !enabled()) return;
-      const rect = containerEl.getBoundingClientRect();
-      const localX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * barW;
-      const dist = Math.abs(localX - downLocalX);
+      const rect = baseTabsEl.getBoundingClientRect();
+      const trackWidth = Math.max(1, baseTabsEl.offsetWidth || rect.width);
+      const scaleX = trackWidth / Math.max(1, rect.width);
+      const deltaX = (e.clientX - downClientX) * scaleX;
+      const dist = Math.abs(deltaX);
       if (dist > maxDragDist) maxDragDist = dist;
 
       if (!dragging && maxDragDist >= 3) {
@@ -502,10 +510,10 @@
       }
 
       if (dragging) {
-        const desiredCenter = localX - grabOffset;
-        const nearIdx = nearestSlotIndex(desiredCenter);
+        // Non-inverted drag math: deltaX < 0 moves left, deltaX > 0 moves right
+        const rawLeft = startLensX + deltaX;
+        const nearIdx = nearestSlotIndex(rawLeft + w / 2);
         const slotW = slots[nearIdx] ? slots[nearIdx].width : w;
-        const rawLeft = desiredCenter - slotW / 2;
         const maxLeft = Math.max(minLeft, maxRight - slotW);
 
         targetX = rubberBandClamp(rawLeft, minLeft, maxLeft);
@@ -525,8 +533,9 @@
         // Ignore
       }
 
-      const rect = containerEl.getBoundingClientRect();
-      const upLocalX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * barW;
+      const rect = baseTabsEl.getBoundingClientRect();
+      const trackWidth = Math.max(1, baseTabsEl.offsetWidth || rect.width);
+      const upLocalX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * trackWidth + baseTabsEl.offsetLeft;
       const elapsed = performance.now() - downTime;
       const wasQuickTap = !isCancel && elapsed < 240 && maxDragDist < 3;
       const wasDragging = dragging;
@@ -600,6 +609,7 @@
 
     if ("ResizeObserver" in window) {
       const ro = new ResizeObserver(() => {
+        if (pointerActive || dragging) return;
         if (measure()) kick();
       });
       ro.observe(containerEl);
@@ -607,6 +617,7 @@
     window.addEventListener(
       "resize",
       () => {
+        if (pointerActive || dragging) return;
         if (measure()) kick();
       },
       { passive: true }
@@ -630,6 +641,7 @@
 
     const api = {
       setActive(id, { silent = true, pulseLift = false } = {}) {
+        if (pointerActive || dragging) return;
         const idx = items.findIndex((it) => it.id === String(id));
         if (idx === -1) return;
         const changed = idx !== activeIdx;
@@ -639,6 +651,9 @@
           quickTapLift: pulseLift && changed,
           focusTab: false,
         });
+      },
+      isDragging() {
+        return pointerActive || dragging;
       },
       getActiveId() {
         return items[activeIdx] ? items[activeIdx].id : null;

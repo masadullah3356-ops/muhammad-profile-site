@@ -188,24 +188,17 @@ body[data-mood="original"] .s31-icon-tile:hover {
   border-color: rgba(23, 190, 187, 0.62);
 }
 
-body[data-mood="original"] .card-3d-tilt::after,
+body[data-mood="original"] .card3d-surface::after,
 body[data-mood="original"] .note-card::after {
-  background: radial-gradient(280px circle at var(--mx) var(--my), rgba(23, 190, 187, 0.16), rgba(239, 62, 54, 0.1) 45%, transparent 72%);
-}
-
-body[data-mood="original"] .card-3d-tilt:hover {
-  border-color: rgba(23, 190, 187, 0.52);
-  box-shadow: 0 22px 48px rgba(14, 10, 11, 0.6), 0 0 24px rgba(239, 62, 54, 0.2);
+  background:
+    linear-gradient(180deg, rgba(6, 4, 14, 0.04) 0%, rgba(6, 4, 14, 0.16) 100%),
+    radial-gradient(280px circle at var(--mx) var(--my), rgba(23, 190, 187, 0.16), rgba(239, 62, 54, 0.1) 45%, transparent 72%);
 }
 
 body[data-mood="original"] .note-card {
   background: linear-gradient(155deg, rgba(54, 46, 48, 0.88) 0%, rgba(32, 27, 29, 0.94) 100%);
   border-color: rgba(237, 184, 139, 0.28);
   box-shadow: 0 18px 40px rgba(14, 10, 11, 0.54), inset 0 1px 0 rgba(250, 216, 214, 0.12);
-}
-
-body[data-mood="original"] .note-card::before {
-  background: linear-gradient(90deg, #EF3E36, #EDB88B, #17BEBB, transparent);
 }
 
 body[data-mood="original"] .note-card:hover {
@@ -2110,25 +2103,9 @@ p {
   transition: border-color 0.28s var(--ease-out), box-shadow 0.28s var(--ease-out);
 }
 
-.note-card::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #8b5cf6, #22d3ee, transparent);
-  opacity: 0.45;
-  transition: opacity 0.28s var(--ease-out);
-  pointer-events: none;
-}
-
 .note-card:hover {
   border-color: rgba(34, 211, 238, 0.52);
   box-shadow: 0 26px 56px rgba(4, 2, 18, 0.68), 0 0 28px rgba(139, 92, 246, 0.26), 0 0 0 1px rgba(34, 211, 238, 0.35);
-}
-
-.note-card:hover::before {
-  opacity: 1;
 }
 
 .note-card > * {

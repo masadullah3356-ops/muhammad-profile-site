@@ -3901,8 +3901,11 @@
     scrollFxRaf = null;
     const vh = window.innerHeight || 800;
 
-    // Scroll-spy: highlight the section nearest the upper reading band
-    if (!isProgrammaticScroll && navSections.length > 0) {
+    // Scroll-spy: highlight the section nearest the upper reading band (paused while dragging tab bar)
+    const isTabDragging =
+      (liquidGlass && typeof liquidGlass.isDragging === "function" && liquidGlass.isDragging()) ||
+      mainNav.classList.contains("is-dragging");
+    if (!isProgrammaticScroll && !isTabDragging && navSections.length > 0) {
       const probeY = Math.min(220, vh * 0.28);
       let currentId = navSections[0].dataset.section;
       for (const sec of navSections) {
