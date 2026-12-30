@@ -50,11 +50,11 @@
   --lg-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(18, 14, 42, 0.56) 50%, rgba(12, 9, 30, 0.68) 100%);
   --lg-btn-bg-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(26, 20, 56, 0.64) 50%, rgba(16, 12, 38, 0.74) 100%);
   --lg-track-bg: linear-gradient(180deg, rgba(28, 22, 58, 0.62) 0%, rgba(14, 10, 34, 0.68) 100%);
-  --lg-border: rgba(226, 218, 255, 0.2);
-  --lg-spec-top: rgba(255, 255, 255, 0.42);
-  --lg-spec-bottom: rgba(214, 204, 255, 0.24);
-  --lg-disp-left: rgba(34, 211, 238, 0.52);
-  --lg-disp-right: rgba(155, 109, 255, 0.46);
+  --lg-border: rgba(255, 255, 255, 0.28);
+  --lg-spec-top: rgba(255, 255, 255, 0.72);
+  --lg-spec-bottom: rgba(255, 255, 255, 0.42);
+  --lg-disp-left: rgba(34, 211, 238, 0.68);
+  --lg-disp-right: rgba(155, 109, 255, 0.62);
   --lg-inactive-ink: rgba(226, 220, 252, 0.78);
   --lg-active-bg: linear-gradient(135deg, rgba(34, 211, 238, 0.26) 0%, rgba(255, 255, 255, 0.12) 50%, rgba(155, 109, 255, 0.28) 100%);
   --lg-active-border: rgba(235, 228, 255, 0.42);
@@ -92,11 +92,11 @@ body[data-mood="original"] {
   --lg-btn-bg: linear-gradient(180deg, rgba(250, 216, 214, 0.09) 0%, rgba(46, 40, 42, 0.6) 50%, rgba(32, 27, 29, 0.72) 100%);
   --lg-btn-bg-hover: linear-gradient(180deg, rgba(250, 216, 214, 0.15) 0%, rgba(56, 48, 50, 0.68) 50%, rgba(38, 32, 34, 0.78) 100%);
   --lg-track-bg: linear-gradient(180deg, rgba(54, 46, 49, 0.66) 0%, rgba(34, 29, 31, 0.72) 100%);
-  --lg-border: rgba(250, 216, 214, 0.22);
-  --lg-spec-top: rgba(250, 216, 214, 0.46);
-  --lg-spec-bottom: rgba(237, 184, 139, 0.26);
-  --lg-disp-left: rgba(23, 190, 187, 0.55);
-  --lg-disp-right: rgba(239, 62, 54, 0.45);
+  --lg-border: rgba(250, 216, 214, 0.28);
+  --lg-spec-top: rgba(250, 216, 214, 0.85);
+  --lg-spec-bottom: rgba(255, 255, 255, 0.65);
+  --lg-disp-left: rgba(23, 190, 187, 0.72);
+  --lg-disp-right: rgba(239, 62, 54, 0.64);
   --lg-inactive-ink: rgba(250, 216, 214, 0.8);
   --lg-active-bg: linear-gradient(135deg, rgba(23, 190, 187, 0.25) 0%, rgba(250, 216, 214, 0.12) 50%, rgba(239, 62, 54, 0.23) 100%);
   --lg-active-border: rgba(250, 216, 214, 0.42);
@@ -697,8 +697,8 @@ html[data-theme="original"] .wave-bg-container {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  padding: 10px 14px;
-  margin: -10px -14px;
+  padding: 14px 24px;
+  margin: -14px -24px;
 }
 
 .lgtb-scroll-frame::-webkit-scrollbar {
@@ -880,8 +880,8 @@ html[data-theme="original"] .wave-bg-container {
   position: absolute;
   left: 0;
   right: 0;
-  top: -10px;
-  bottom: -10px;
+  top: -14px;
+  bottom: -14px;
   z-index: 3;
   pointer-events: none;
   opacity: 0;
@@ -896,7 +896,7 @@ html[data-theme="original"] .wave-bg-container {
 .lgtb-mag-track {
   position: absolute;
   left: 0;
-  top: 10px;
+  top: 14px;
   will-change: transform;
 }
 
@@ -1619,18 +1619,18 @@ p {
   -webkit-backdrop-filter: var(--lg-blur);
   color: var(--lg-inactive-ink);
   box-shadow:
-    inset 0 1px 0.5px var(--lg-spec-top),
-    inset 0 -1px 0.5px var(--lg-spec-bottom),
-    inset 1.5px 0 2.5px var(--lg-disp-left),
-    inset -1.5px 0 2.5px var(--lg-disp-right),
-    0 10px 24px rgba(6, 4, 12, 0.38);
+    inset 0 1.5px 1px var(--lg-spec-top),
+    inset 0 -1.5px 1px var(--lg-spec-bottom),
+    inset 2.5px 0 4px var(--lg-disp-left),
+    inset -2.5px 0 4px var(--lg-disp-right),
+    0 14px 32px rgba(6, 4, 12, 0.56);
   cursor: pointer;
   text-decoration: none;
   overflow: hidden;
   transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
   transition:
-    transform 0.22s var(--ease-spring),
-    box-shadow 0.22s var(--ease-out),
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.24s var(--ease-out),
     background 0.22s ease,
     border-color 0.22s ease,
     color 0.18s ease;
@@ -1692,7 +1692,30 @@ p {
 .corner-mood-list button:active:not(:disabled),
 .icon-close:active:not(:disabled),
 .sports-link:active {
-  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0) scale(0.96);
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0) scale(0.94);
+}
+
+.lg-btn-ripple {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.45) 0%,
+    rgba(23, 190, 187, 0.22) 45%,
+    transparent 74%
+  );
+  transform: scale(0);
+  opacity: 0.6;
+  animation: lg-btn-ripple-anim 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  z-index: 2;
+}
+
+@keyframes lg-btn-ripple-anim {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
 }
 
 .btn {
@@ -3381,7 +3404,7 @@ p {
 }
 
 .corner-toggle.shiny-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.94);
 }
 
 .corner-toggle.shiny-btn:focus-visible {

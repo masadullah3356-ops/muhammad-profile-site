@@ -28,10 +28,10 @@
 
   function rubberBandClamp(val, min, max) {
     if (val < min) {
-      return min - 14 * (1 - Math.exp(-(min - val) / 42));
+      return min - 24 * (1 - Math.exp(-(min - val) / 48));
     }
     if (val > max) {
-      return max + 14 * (1 - Math.exp(-(val - max) / 42));
+      return max + 24 * (1 - Math.exp(-(val - max) / 48));
     }
     return val;
   }
@@ -101,7 +101,7 @@
     lensEl.appendChild(lensRimEl);
 
     const MAG_PAD_X = 0;
-    const MAG_PAD_Y = 10;
+    const MAG_PAD_Y = 14;
     const magLayerEl = document.createElement("div");
     magLayerEl.className = "lgtb-mag-layer";
     magLayerEl.setAttribute("aria-hidden", "true");
@@ -257,20 +257,20 @@
 
       const isReduced = reducedMotionQuery.matches;
       const visualLift = isReduced ? 0 : Math.max(0, lift);
+      const liftRatio = visualLift / 1.15;
 
-      // Velocity stretch & squash + lift height expansion
-      const velNorm = isReduced ? 0 : Math.min(1, Math.abs(vx) / 1150);
-      const velStretchX = 1 + velNorm * 0.28 * visualLift;
-      const velSquashY = 1 - velNorm * 0.14 * visualLift;
+      // Exaggerated velocity stretch & squash + dramatic lift expansion
+      const velNorm = isReduced ? 0 : Math.min(1, Math.abs(vx) / 1050);
+      const velStretchX = 1 + velNorm * 0.42 * visualLift;
+      const velSquashY = 1 - velNorm * 0.22 * visualLift;
 
       const restH = Math.max(20, barH - padY * 2);
-      const liftedH = barH + 14;
-      const rawLensW = (w + 18 * visualLift) * velStretchX;
-      const rawLensH = (restH + (liftedH - restH) * visualLift) * velSquashY;
+      const liftedH = barH + 22;
+      const rawLensW = (w + 32 * liftRatio) * velStretchX;
+      const rawLensH = (restH + (liftedH - restH) * liftRatio) * velSquashY;
 
-      // Allow symmetric lift expansion and rubber-band overscroll without pinning to padX
-      // (which previously forced leftward drags/lifts on the first tab to expand rightward).
-      const overscrollPad = dragging || pointerActive ? 14 : 12 * visualLift;
+      // Flush inside [padX, barW - padX] at rest; symmetric overscroll during lift/drag
+      const overscrollPad = dragging || pointerActive ? 24 : 18 * visualLift;
       const maxInnerW = Math.max(20, barW - padX * 2 + overscrollPad * 2);
       const lensW = Math.max(20, Math.min(rawLensW, maxInnerW));
       const lensH = Math.max(20, rawLensH);
@@ -299,7 +299,7 @@
       magLayerEl.style.clipPath = magClip;
       magLayerEl.style.webkitClipPath = magClip;
 
-      const magScale = isReduced ? 1 : 1 + 0.14 * visualLift;
+      const magScale = isReduced ? 1 : 1 + 0.24 * visualLift;
       const magOriginX = bx + lensW / 2;
       const magOriginY = by + lensH / 2;
       magTrackEl.style.transformOrigin = `${magOriginX.toFixed(2)}px ${magOriginY.toFixed(2)}px`;
@@ -328,9 +328,9 @@
         return;
       }
 
-      // Position spring: stiffness = dragging ? 540 : 280, damping = dragging ? 31 : 20.5
-      const stiffX = dragging ? 540 : 280;
-      const dampX = dragging ? 31 : 20.5;
+      // Juicy position spring with looser damping for organic rebound
+      const stiffX = dragging ? 420 : 240;
+      const dampX = dragging ? 24 : 16.5;
       const ax = (targetX - x) * stiffX - vx * dampX;
       vx += ax * dt;
       x += vx * dt;
@@ -421,14 +421,14 @@
         targetLift = 0;
         return;
       }
-      targetLift = 1;
+      targetLift = 1.15;
       clearTimeout(tapFlightTimer);
       tapFlightTimer = setTimeout(() => {
         if (!pointerActive) {
           targetLift = 0;
           kick();
         }
-      }, 210);
+      }, 260);
     }
 
     function selectIndex(nextIdx, { silent = false, quickTapLift = false, focusTab = false } = {}) {
@@ -494,7 +494,7 @@
       }
 
       if (!reducedMotionQuery.matches) {
-        targetLift = 1;
+        targetLift = 1.15;
       }
       kick();
     });
@@ -675,6 +675,34 @@
     return api;
   }
 
+  // Delegated expanding glass ripple on pointerdown for standalone .lg-glass-btn controls
+  const GLASS_BTN_SELECTOR =
+    ".lg-glass-btn, .glass-btn, .btn, .text-btn, .live-mood-chip, .mobile-menu-btn, .notes-clear-btn, .corner-mood-list button, .icon-close, .sports-link, .corner-toggle.shiny-btn";
+
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (reducedMotionQuery.matches) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      const btn = e.target && typeof e.target.closest === "function" && e.target.closest(GLASS_BTN_SELECTOR);
+      if (!btn || btn.disabled || btn.getAttribute("aria-disabled") === "true") return;
+      const r = btn.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      const size = Math.max(r.width, r.height) * 2.1;
+      const ripple = document.createElement("span");
+      ripple.className = "lg-btn-ripple";
+      ripple.style.width = `${size.toFixed(1)}px`;
+      ripple.style.height = `${size.toFixed(1)}px`;
+      ripple.style.left = `${(e.clientX - r.left - size / 2).toFixed(1)}px`;
+      ripple.style.top = `${(e.clientY - r.top - size / 2).toFixed(1)}px`;
+      btn.appendChild(ripple);
+      const cleanup = () => ripple.remove();
+      ripple.addEventListener("animationend", cleanup, { once: true });
+      setTimeout(cleanup, 540);
+    },
+    { passive: true }
+  );
+
   // Delegated cursor-tracked optical sheen (--mx, --my)
   document.addEventListener(
     "pointermove",
@@ -683,7 +711,7 @@
       const el =
         e.target &&
         typeof e.target.closest === "function" &&
-        e.target.closest(".lg-glass-btn, .lgtb-track");
+        e.target.closest(`${GLASS_BTN_SELECTOR}, .lgtb-track`);
       if (!el) return;
       const r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return;
