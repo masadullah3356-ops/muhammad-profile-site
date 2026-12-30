@@ -2505,6 +2505,64 @@ p {
   color: var(--accent-2);
 }
 
+.hud-overdrive {
+  min-width: 146px;
+  justify-content: space-between;
+  gap: 6px;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.overdrive-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.overdrive-pct {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #17BEBB;
+}
+
+.overdrive-track {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.overdrive-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #17BEBB 0%, #EDB88B 55%, #EF3E36 100%);
+  box-shadow: 0 0 12px rgba(23, 190, 187, 0.6);
+  transition: transform 0.22s var(--ease-out);
+  will-change: transform;
+}
+
+.hud-overdrive.is-charged {
+  border-color: rgba(239, 62, 54, 0.72);
+  box-shadow: 0 0 20px rgba(239, 62, 54, 0.35), inset 0 0 12px rgba(23, 190, 187, 0.14);
+}
+
+.hud-overdrive.is-charged .overdrive-pct {
+  color: #EF3E36;
+  text-shadow: 0 0 10px rgba(239, 62, 54, 0.65);
+}
+
+.hud-overdrive.is-charged .overdrive-fill {
+  background: linear-gradient(90deg, #EDB88B 0%, #EF3E36 55%, #FAD8D6 100%);
+  box-shadow: 0 0 14px rgba(239, 62, 54, 0.85);
+}
+
 .hockey-viewport {
   position: relative;
   width: 100%;

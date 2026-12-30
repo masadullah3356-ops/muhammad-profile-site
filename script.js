@@ -1427,7 +1427,7 @@
     const HALF_GOAL = 1.86;
     const PUCK_R = 0.36;
     const STRIKER_R = 0.64;
-    const SUBSTEPS = 10; // 10 fixed sub-steps per frame — zero tunneling up to 190+ MPH
+    const SUBSTEPS = 12; // 12 fixed sub-steps per frame — zero tunneling up to 190+ MPH
     const MAX_PUCK_SPEED = 47.5; // ~190 MPH at MPH_SCALE = 4.0
     const MAX_STRIKER_SPEED = 36.0;
     const MPH_SCALE = 4.0;
@@ -1485,8 +1485,11 @@
     let goalZoomTargetZ = 0;
     let goalZoomAmount = 0;
     let railStrobeTimer = 0;
-    let railStrobeColor = 0x22d3ee;
+    let railStrobeColor = 0x17bebb;
     let goalFlashTimeout = null;
+    let overdriveCharge = 0; // 0..100
+    let isOverdriveShot = false;
+    let camFovKick = 0;
 
     // Physics bodies
     const puck = { x: 0, y: 0.09, z: 0, vy: 0, vx: 0, vz: 0, spin: 0, angle: 0 };
@@ -1539,6 +1542,9 @@
     const speedEl = $("#hockey-speed");
     const streakEl = $("#hockey-streak");
     const bestStreakEl = $("#hockey-best-streak");
+    const overdriveBoxEl = $("#hockey-overdrive-box");
+    const overdrivePctEl = $("#hockey-overdrive-pct");
+    const overdriveFillEl = $("#hockey-overdrive-fill");
     const diffBtns = $$("[data-difficulty]");
 
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -1546,6 +1552,43 @@
     /* ==================== DYNAMIC WEB AUDIO API SFX ENGINE ==================== */
     let audioCtx = null;
     let noiseBuffer = null;
+    let dopplerOsc = null;
+    let dopplerGain = null;
+    let dopplerFilter = null;
+
+    function ensureDopplerNodes(ctx) {
+      if (dopplerOsc || !ctx) return;
+      dopplerOsc = ctx.createOscillator();
+      dopplerFilter = ctx.createBiquadFilter();
+      dopplerGain = ctx.createGain();
+      dopplerOsc.type = "triangle";
+      dopplerOsc.frequency.value = 110;
+      dopplerFilter.type = "bandpass";
+      dopplerFilter.frequency.value = 260;
+      dopplerFilter.Q.value = 2.0;
+      dopplerGain.gain.value = 0;
+      dopplerOsc.connect(dopplerFilter);
+      dopplerFilter.connect(dopplerGain);
+      dopplerGain.connect(ctx.destination);
+      dopplerOsc.start();
+    }
+
+    function updateDopplerHum() {
+      if (!audioCtx || !dopplerGain || !dopplerOsc || !dopplerFilter) return;
+      const now = audioCtx.currentTime;
+      const active = !sfxMuted && state === "running" && isGameInView;
+      const spd = Math.hypot(puck.vx, puck.vz);
+      if (!active || spd < 8) {
+        dopplerGain.gain.setTargetAtTime(0, now, 0.06);
+        return;
+      }
+      const norm = clamp((spd - 8) / 36, 0, 1);
+      const zShift = clamp(-puck.vz / 32, -0.35, 0.35);
+      const freq = 115 + norm * 240 + zShift * 65 + (isOverdriveShot ? 45 : 0);
+      dopplerOsc.frequency.setTargetAtTime(freq, now, 0.04);
+      dopplerFilter.frequency.setTargetAtTime(freq * 1.9, now, 0.04);
+      dopplerGain.gain.setTargetAtTime(0.012 + norm * 0.036, now, 0.05);
+    }
 
     function getAudioCtx() {
       if (sfxMuted) return null;
@@ -1562,6 +1605,7 @@
         const data = noiseBuffer.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
+      if (audioCtx) ensureDopplerNodes(audioCtx);
       return audioCtx;
     }
 
@@ -1706,7 +1750,7 @@
 
     function updateEngineBadge() {
       if (mode === "3d") {
-        engineBadge.textContent = "3D WebGL • PBR + 10x Physics";
+        engineBadge.textContent = "3D WebGL • PBR + 12x Physics";
         engineBadge.classList.remove("is-fallback");
       } else if (mode === "2d") {
         engineBadge.textContent = "2D Neon Fallback";
@@ -1729,6 +1773,12 @@
       const ovBest = $("#overview-high-score");
       if (ovBest) ovBest.textContent = String(bestStreak);
       speedEl.textContent = `${getCurrentMph()} MPH`;
+      if (overdrivePctEl && overdriveFillEl && overdriveBoxEl) {
+        const pct = Math.round(clamp(overdriveCharge, 0, 100));
+        overdrivePctEl.textContent = pct >= 100 ? "READY" : `${pct}%`;
+        overdriveFillEl.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
+        overdriveBoxEl.classList.toggle("is-charged", pct >= 100);
+      }
     }
 
     function spawnSparks(x, z, colorHex, count = 14, speedScale = 1, dirX = 0, dirZ = 0) {
@@ -1843,9 +1893,12 @@
     let playerMesh, playerCoreMat, playerLight;
     let aiMesh, aiCoreMat, aiLight;
     let puckMesh, puckRotor, puckCoreMat, puckLight, puckBlurMesh;
-    let ribbonGeo, ribbonMesh, ribbonPositions, ribbonColors;
+    let reflectPlayerMesh, reflectAiMesh, reflectPuckMesh;
+    let ribbonGeo, ribbonMesh, reflectRibbonMesh, ribbonPositions, ribbonColors;
     let dustPoints, dustBasePositions, floorGridMat;
     let railMatCyan, railMatMag, playerPocketGlowMat, aiPocketGlowMat;
+    let playerLaserNetMat, aiLaserNetMat;
+    const pylonMats = [];
     let sparkGeo, sparkBaseMat, railWaveGeo;
     const sparkMeshes = [];
     const ringMeshes = [];
@@ -1861,11 +1914,11 @@
       const W = c.width;
       const H = c.height;
 
-      // Deep smoked midnight carbon-glass base
+      // Shadow Grey (#2E282A) multi-layered smoked carbon-glass base
       const bg = g.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, "#0b051b");
-      bg.addColorStop(0.5, "#060414");
-      bg.addColorStop(1, "#050d1c");
+      bg.addColorStop(0, "#1c1719");
+      bg.addColorStop(0.5, "#241f21");
+      bg.addColorStop(1, "#181d1e");
       g.fillStyle = bg;
       g.fillRect(0, 0, W, H);
 
@@ -1878,7 +1931,7 @@
           const cx = col * hexR * 3 + (row % 2 ? hexR * 1.5 : 0);
           const cy = row * (hexH * 0.5);
           const isPlayerSide = cy > H * 0.5;
-          g.strokeStyle = isPlayerSide ? "rgba(34, 211, 238, 0.065)" : "rgba(244, 114, 182, 0.065)";
+          g.strokeStyle = isPlayerSide ? "rgba(23, 190, 187, 0.085)" : "rgba(239, 62, 54, 0.08)";
           g.beginPath();
           for (let k = 0; k < 6; k++) {
             const a = (Math.PI / 3) * k;
@@ -1896,11 +1949,11 @@
       const step = 28;
       for (let y = step; y < H; y += step) {
         for (let x = step; x < W; x += step) {
-          g.fillStyle = "rgba(1, 2, 8, 0.85)";
+          g.fillStyle = "rgba(8, 6, 7, 0.88)";
           g.beginPath();
           g.arc(x, y, 2.0, 0, Math.PI * 2);
           g.fill();
-          g.fillStyle = y > H * 0.5 ? "rgba(103, 232, 249, 0.16)" : "rgba(244, 114, 182, 0.15)";
+          g.fillStyle = y > H * 0.5 ? "rgba(23, 190, 187, 0.18)" : "rgba(239, 62, 54, 0.16)";
           g.beginPath();
           g.arc(x + 0.6, y + 0.6, 1.1, 0, Math.PI * 2);
           g.fill();
@@ -1921,25 +1974,25 @@
         g.stroke();
         g.restore();
       };
-      drawGlowLine(H * 0.28, "#f472b6", 0.34, 3);
-      drawGlowLine(H * 0.72, "#22d3ee", 0.34, 3);
-      drawGlowLine(H * 0.5, "#a855f7", 0.78, 5);
+      drawGlowLine(H * 0.28, "#EF3E36", 0.36, 3);
+      drawGlowLine(H * 0.72, "#17BEBB", 0.38, 3);
+      drawGlowLine(H * 0.5, "#EDB88B", 0.82, 5);
 
       // Center faceoff rings & degree tick marks
       g.save();
       g.translate(W * 0.5, H * 0.5);
-      g.strokeStyle = "#22d3ee";
-      g.shadowColor = "#22d3ee";
+      g.strokeStyle = "#17BEBB";
+      g.shadowColor = "#17BEBB";
       g.shadowBlur = 20;
       g.lineWidth = 4.5;
-      g.globalAlpha = 0.72;
+      g.globalAlpha = 0.76;
       g.beginPath();
       g.arc(0, 0, 152, 0, Math.PI * 2);
       g.stroke();
 
-      g.strokeStyle = "#c084fc";
+      g.strokeStyle = "#EDB88B";
       g.lineWidth = 2;
-      g.globalAlpha = 0.5;
+      g.globalAlpha = 0.58;
       g.beginPath();
       g.arc(0, 0, 112, 0, Math.PI * 2);
       g.stroke();
@@ -1951,8 +2004,8 @@
         g.lineTo(Math.cos(a) * 140, Math.sin(a) * 140);
         g.stroke();
       }
-      g.fillStyle = "#67e8f9";
-      g.globalAlpha = 0.9;
+      g.fillStyle = "#FAD8D6";
+      g.globalAlpha = 0.92;
       g.beginPath();
       g.arc(0, 0, 10, 0, Math.PI * 2);
       g.fill();
@@ -1960,15 +2013,15 @@
 
       // 4 Faceoff dots
       [
-        [W * 0.26, H * 0.28, "#f472b6"],
-        [W * 0.74, H * 0.28, "#f472b6"],
-        [W * 0.26, H * 0.72, "#22d3ee"],
-        [W * 0.74, H * 0.72, "#22d3ee"],
+        [W * 0.26, H * 0.28, "#EF3E36"],
+        [W * 0.74, H * 0.28, "#EF3E36"],
+        [W * 0.26, H * 0.72, "#17BEBB"],
+        [W * 0.74, H * 0.72, "#17BEBB"],
       ].forEach(([fx, fy, col]) => {
         g.save();
         g.strokeStyle = col;
         g.fillStyle = col;
-        g.globalAlpha = 0.58;
+        g.globalAlpha = 0.62;
         g.lineWidth = 2.5;
         g.beginPath();
         g.arc(fx, fy, 26, 0, Math.PI * 2);
@@ -1983,18 +2036,18 @@
       const goalPxR = (HALF_GOAL / (HALF_W * 2)) * W;
       g.save();
       g.lineWidth = 5;
-      g.strokeStyle = "#f472b6";
-      g.shadowColor = "#f472b6";
+      g.strokeStyle = "#EF3E36";
+      g.shadowColor = "#EF3E36";
       g.shadowBlur = 18;
-      g.fillStyle = "rgba(244, 114, 182, 0.08)";
+      g.fillStyle = "rgba(239, 62, 54, 0.08)";
       g.beginPath();
       g.arc(W * 0.5, 0, goalPxR, 0, Math.PI);
       g.fill();
       g.stroke();
 
-      g.strokeStyle = "#22d3ee";
-      g.shadowColor = "#22d3ee";
-      g.fillStyle = "rgba(34, 211, 238, 0.08)";
+      g.strokeStyle = "#17BEBB";
+      g.shadowColor = "#17BEBB";
+      g.fillStyle = "rgba(23, 190, 187, 0.08)";
       g.beginPath();
       g.arc(W * 0.5, H, goalPxR, Math.PI, Math.PI * 2);
       g.fill();
@@ -2006,25 +2059,52 @@
       return tex;
     }
 
-    function createMicroHoleBumpTexture(maxAniso = 4) {
+    function createMicroHoleNormalTexture(maxAniso = 4) {
       const c = document.createElement("canvas");
       c.width = 256;
       c.height = 256;
       const g = c.getContext("2d");
-      g.fillStyle = "#c8c8c8";
+      g.fillStyle = "rgb(128, 128, 255)";
       g.fillRect(0, 0, 256, 256);
       for (let y = 16; y < 256; y += 32) {
         for (let x = 16; x < 256; x += 32) {
-          g.fillStyle = "#303030";
+          const grad = g.createRadialGradient(x, y, 0.5, x, y, 4.5);
+          grad.addColorStop(0, "rgb(128, 128, 255)");
+          grad.addColorStop(0.55, "rgb(95, 160, 235)");
+          grad.addColorStop(1, "rgb(128, 128, 255)");
+          g.fillStyle = grad;
           g.beginPath();
-          g.arc(x, y, 3.2, 0, Math.PI * 2);
+          g.arc(x, y, 4.5, 0, Math.PI * 2);
           g.fill();
         }
       }
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(5, 8);
+      tex.repeat.set(6, 10);
+      tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    function createMicroHoleRoughnessTexture(maxAniso = 4) {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#181818";
+      g.fillRect(0, 0, 256, 256);
+      for (let y = 16; y < 256; y += 32) {
+        for (let x = 16; x < 256; x += 32) {
+          g.fillStyle = "#8e8e8e";
+          g.beginPath();
+          g.arc(x, y, 3.1, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 10);
       tex.anisotropy = maxAniso;
       return tex;
     }
@@ -2320,71 +2400,72 @@
         rimDir.position.set(6, 14, 8);
         scene.add(rimDir);
 
-        // Arena goal accent lights
-        const arenaCyan = new THREE.PointLight(0x22d3ee, 1.4, 24);
+        // Arena goal accent lights (Tropical Teal & Cinnabar)
+        const arenaCyan = new THREE.PointLight(0x17bebb, 1.5, 24);
         arenaCyan.position.set(0, 5.2, 7.6);
         scene.add(arenaCyan);
-        const arenaMag = new THREE.PointLight(0xf472b6, 1.4, 24);
+        const arenaMag = new THREE.PointLight(0xef3e36, 1.5, 24);
         arenaMag.position.set(0, 5.2, -7.6);
         scene.add(arenaMag);
 
         // Dynamic real-time moving point lights attached to puck & both strikers!
-        puckLight = new THREE.PointLight(0x67e8f9, 2.8, 7.8, 1.8);
+        puckLight = new THREE.PointLight(0x17bebb, 2.9, 8.2, 1.7);
         puckLight.position.set(0, 0.6, 0);
         scene.add(puckLight);
 
-        playerLight = new THREE.PointLight(0x22d3ee, 2.1, 6.8, 1.8);
+        playerLight = new THREE.PointLight(0x17bebb, 2.2, 7.0, 1.8);
         playerLight.position.set(0, 0.85, 5.8);
         scene.add(playerLight);
 
-        aiLight = new THREE.PointLight(0xf472b6, 2.1, 6.8, 1.8);
+        aiLight = new THREE.PointLight(0xef3e36, 2.2, 7.0, 1.8);
         aiLight.position.set(0, 0.85, -6.1);
         scene.add(aiLight);
 
-        // Procedural textures
+        // Procedural textures (Normal + Roughness airflow micro-holes)
         const subDeckTex = createSubDeckTexture(maxAniso);
-        const microBumpTex = createMicroHoleBumpTexture(maxAniso);
+        const microNormalTex = createMicroHoleNormalTexture(maxAniso);
+        const microRoughTex = createMicroHoleRoughnessTexture(maxAniso);
         const brushedMetalTex = createBrushedMetalTexture();
-        const cyanGlowTex = createRadialGlowTexture("rgba(165, 243, 252, 0.95)", "rgba(34, 211, 238, 0.35)");
+        const cyanGlowTex = createRadialGlowTexture("rgba(23, 190, 187, 0.95)", "rgba(239, 62, 54, 0.3)");
 
-        // Layer 1: Recessed etched hex-grid + micro-hole sub-deck
+        // Layer 1: Recessed etched hex-grid + micro-hole sub-deck (#2E282A Shadow Grey)
         const innerShape = createRoundedRectShape(HALF_W, HALF_L, CORNER_R);
         const subDeckGeo = new THREE.PlaneGeometry(HALF_W * 2, HALF_L * 2);
         const subDeck = new THREE.Mesh(
           subDeckGeo,
           new THREE.MeshStandardMaterial({
             map: subDeckTex,
-            roughness: 0.42,
-            metalness: 0.35,
+            roughness: 0.45,
+            metalness: 0.3,
           })
         );
         subDeck.rotation.x = -Math.PI / 2;
-        subDeck.position.y = -0.035;
+        subDeck.position.y = -0.045;
         scene.add(subDeck);
 
-        // Layer 2: Multi-layered clearcoated smoked glass top playing surface
+        // Layer 2: Multi-layered clearcoated smoked glass top playing surface with normal & roughness maps
         const glassGeo = new THREE.ShapeGeometry(innerShape, 24);
         const glassMat = THREE.MeshPhysicalMaterial
           ? new THREE.MeshPhysicalMaterial({
-              color: 0x09081c,
-              roughness: 0.085,
-              metalness: 0.14,
+              color: 0x2e282a,
+              roughnessMap: microRoughTex,
+              roughness: 0.14,
+              metalness: 0.18,
               clearcoat: 1.0,
               clearcoatRoughness: 0.05,
-              reflectivity: 0.95,
-              bumpMap: microBumpTex,
-              bumpScale: 0.0035,
+              reflectivity: 0.96,
+              normalMap: microNormalTex,
+              normalScale: new THREE.Vector2(0.32, 0.32),
               transparent: true,
-              opacity: 0.56,
+              opacity: 0.44,
             })
           : new THREE.MeshStandardMaterial({
-              color: 0x09081c,
-              roughness: 0.12,
-              metalness: 0.55,
-              bumpMap: microBumpTex,
-              bumpScale: 0.0035,
+              color: 0x2e282a,
+              roughnessMap: microRoughTex,
+              roughness: 0.16,
+              metalness: 0.5,
               transparent: true,
-              opacity: 0.62,
+              opacity: 0.5,
             });
         const smokedGlass = new THREE.Mesh(glassGeo, glassMat);
         smokedGlass.rotation.x = -Math.PI / 2;
@@ -2440,32 +2521,42 @@
           scene.add(railMesh);
         });
 
-        // Recessed Glowing Goal Pockets (Player @ +HALF_L, AI @ -HALF_L)
+        // Recessed Glowing Goal Pockets with Animated Laser Net Pulses
         playerPocketGlowMat = new THREE.MeshStandardMaterial({
-          color: 0x67e8f9,
-          emissive: 0x22d3ee,
+          color: 0x17bebb,
+          emissive: 0x17bebb,
           emissiveIntensity: 1.5,
         });
         aiPocketGlowMat = new THREE.MeshStandardMaterial({
-          color: 0xf9a8d4,
-          emissive: 0xf472b6,
+          color: 0xef3e36,
+          emissive: 0xef3e36,
           emissiveIntensity: 1.5,
+        });
+        playerLaserNetMat = new THREE.MeshBasicMaterial({
+          color: 0x17bebb,
+          transparent: true,
+          opacity: 0.45,
+          wireframe: true,
+        });
+        aiLaserNetMat = new THREE.MeshBasicMaterial({
+          color: 0xef3e36,
+          transparent: true,
+          opacity: 0.45,
+          wireframe: true,
         });
 
         [
-          { zSign: 1, glowMat: playerPocketGlowMat },
-          { zSign: -1, glowMat: aiPocketGlowMat },
-        ].forEach(({ zSign, glowMat }) => {
+          { zSign: 1, glowMat: playerPocketGlowMat, netMat: playerLaserNetMat, laserCol: 0x17bebb },
+          { zSign: -1, glowMat: aiPocketGlowMat, netMat: aiLaserNetMat, laserCol: 0xef3e36 },
+        ].forEach(({ zSign, glowMat, netMat, laserCol }) => {
           const pocketGroup = new THREE.Group();
-          // Sunken dark goal trough
           const pit = new THREE.Mesh(
             new THREE.BoxGeometry(HALF_GOAL * 2, 0.14, 0.72),
-            new THREE.MeshStandardMaterial({ color: 0x04030c, roughness: 0.6, metalness: 0.4 })
+            new THREE.MeshStandardMaterial({ color: 0x120e10, roughness: 0.6, metalness: 0.4 })
           );
           pit.position.set(0, -0.08, zSign * (HALF_L + 0.34));
           pocketGroup.add(pit);
 
-          // Brushed metal goal hood arch
           const hood = new THREE.Mesh(
             new THREE.BoxGeometry(HALF_GOAL * 2 + 0.36, 0.12, 0.56),
             chassisMat
@@ -2473,7 +2564,6 @@
           hood.position.set(0, 0.4, zSign * (HALF_L + 0.36));
           pocketGroup.add(hood);
 
-          // Glowing back-pocket neon sensor bar
           const glowBar = new THREE.Mesh(
             new THREE.BoxGeometry(HALF_GOAL * 1.92, 0.2, 0.08),
             glowMat
@@ -2481,13 +2571,20 @@
           glowBar.position.set(0, 0.15, zSign * (HALF_L + 0.6));
           pocketGroup.add(glowBar);
 
-          // Goal line laser strip
+          // Animated holographic laser net grid inside pocket
+          const laserNet = new THREE.Mesh(
+            new THREE.PlaneGeometry(HALF_GOAL * 1.9, 0.34, 10, 3),
+            netMat
+          );
+          laserNet.position.set(0, 0.18, zSign * (HALF_L + 0.44));
+          pocketGroup.add(laserNet);
+
           const goalLaser = new THREE.Mesh(
             new THREE.PlaneGeometry(HALF_GOAL * 1.96, 0.06),
             new THREE.MeshBasicMaterial({
-              color: zSign > 0 ? 0x22d3ee : 0xf472b6,
+              color: laserCol,
               transparent: true,
-              opacity: 0.75,
+              opacity: 0.8,
               side: THREE.DoubleSide,
             })
           );
@@ -2498,17 +2595,17 @@
           scene.add(pocketGroup);
         });
 
-        // Curved Neon-Tube Bumpers with Real Corner Bevels (Cyan Player Side, Magenta AI Side)
+        // Curved Tropical Teal (#17BEBB) & Cinnabar (#EF3E36) Neon-Tube Bumpers + Sandy Clay End-Caps
         railMatCyan = new THREE.MeshStandardMaterial({
-          color: 0x67e8f9,
-          emissive: 0x06b6d4,
+          color: 0x17bebb,
+          emissive: 0x17bebb,
           emissiveIntensity: 1.45,
           roughness: 0.15,
           metalness: 0.3,
         });
         railMatMag = new THREE.MeshStandardMaterial({
-          color: 0xf9a8d4,
-          emissive: 0xdb2777,
+          color: 0xef3e36,
+          emissive: 0xef3e36,
           emissiveIntensity: 1.45,
           roughness: 0.15,
           metalness: 0.3,
@@ -2518,6 +2615,54 @@
         scene.add(buildNeonBumperTube(1, 1, railMatCyan));
         scene.add(buildNeonBumperTube(-1, -1, railMatMag));
         scene.add(buildNeonBumperTube(1, -1, railMatMag));
+
+        // Glowing Sandy Clay (#EDB88B) & Soft Blush (#FAD8D6) Bumper End-Caps
+        const capMat = new THREE.MeshStandardMaterial({
+          color: 0xfad8d6,
+          emissive: 0xedb88b,
+          emissiveIntensity: 1.35,
+          roughness: 0.2,
+          metalness: 0.6,
+        });
+        const capGeo = new THREE.SphereGeometry(0.14, 14, 14);
+        [-1, 1].forEach((sx) => {
+          [-1, 1].forEach((sz) => {
+            const goalCap = new THREE.Mesh(capGeo, capMat);
+            goalCap.position.set(sx * (HALF_GOAL + 0.04), 0.2, sz * (HALF_L + 0.05));
+            scene.add(goalCap);
+          });
+          const midCap = new THREE.Mesh(capGeo, capMat);
+          midCap.position.set(sx * (HALF_W + 0.05), 0.2, 0);
+          scene.add(midCap);
+        });
+
+        // 6 Perimeter Energy Pylons around the Chassis
+        pylonMats.length = 0;
+        const pylonGeo = new THREE.CylinderGeometry(0.14, 0.2, 0.92, 6);
+        const pylonRingGeo = new THREE.TorusGeometry(0.19, 0.028, 8, 18);
+        [
+          [-HALF_W - 0.52, -HALF_L + 0.4, 0xef3e36],
+          [HALF_W + 0.52, -HALF_L + 0.4, 0xef3e36],
+          [-HALF_W - 0.56, 0, 0xedb88b],
+          [HALF_W + 0.56, 0, 0xedb88b],
+          [-HALF_W - 0.52, HALF_L - 0.4, 0x17bebb],
+          [HALF_W + 0.52, HALF_L - 0.4, 0x17bebb],
+        ].forEach(([px, pz, col]) => {
+          const pMat = new THREE.MeshStandardMaterial({
+            color: col,
+            emissive: col,
+            emissiveIntensity: 1.25,
+            roughness: 0.2,
+          });
+          pylonMats.push(pMat);
+          const pylon = new THREE.Mesh(pylonGeo, chassisMat);
+          pylon.position.set(px, 0.42, pz);
+          scene.add(pylon);
+          const ring = new THREE.Mesh(pylonRingGeo, pMat);
+          ring.rotation.x = Math.PI / 2;
+          ring.position.set(px, 0.86, pz);
+          scene.add(ring);
+        });
 
         // Translucent Acrylic Side Guardrails + Fiber-Optic Top Trim
         const guardLen = (HALF_L - CORNER_R) * 1.92;
@@ -2624,13 +2769,13 @@
         );
         scene.add(dustPoints);
 
-        // Multi-Part High-Detail Strikers
-        const pStriker = buildDetailedStriker(0x22d3ee, 0x0891b2, 0xe0f2fe);
+        // Multi-Part High-Detail Strikers (Tropical Teal Player & Cinnabar AI)
+        const pStriker = buildDetailedStriker(0x17bebb, 0x0f766e, 0xfad8d6);
         playerMesh = pStriker.group;
         playerCoreMat = pStriker.coreMat;
         scene.add(playerMesh);
 
-        const aStriker = buildDetailedStriker(0xf472b6, 0xdb2777, 0xfce7f3);
+        const aStriker = buildDetailedStriker(0xef3e36, 0x991b1b, 0xfad8d6);
         aiMesh = aStriker.group;
         aiCoreMat = aStriker.coreMat;
         scene.add(aiMesh);
@@ -2644,7 +2789,51 @@
         puckMesh.position.y = 0.09;
         scene.add(puckMesh);
 
-        // Continuous 3D Light Ribbon Trail (pre-allocated triangle strip BufferGeometry)
+        // Live Planar Reflection Pass beneath the smoked glass rink (y = -0.024)
+        const reflectDiscGeo = new THREE.CircleGeometry(STRIKER_R * 0.96, 28);
+        reflectPlayerMesh = new THREE.Mesh(
+          reflectDiscGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0x17bebb,
+            transparent: true,
+            opacity: 0.24,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        reflectPlayerMesh.rotation.x = -Math.PI / 2;
+        reflectPlayerMesh.position.y = -0.024;
+        scene.add(reflectPlayerMesh);
+
+        reflectAiMesh = new THREE.Mesh(
+          reflectDiscGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0xef3e36,
+            transparent: true,
+            opacity: 0.24,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        reflectAiMesh.rotation.x = -Math.PI / 2;
+        reflectAiMesh.position.y = -0.024;
+        scene.add(reflectAiMesh);
+
+        reflectPuckMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(PUCK_R * 1.15, 24),
+          new THREE.MeshBasicMaterial({
+            color: 0x17bebb,
+            transparent: true,
+            opacity: 0.34,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        reflectPuckMesh.rotation.x = -Math.PI / 2;
+        reflectPuckMesh.position.y = -0.022;
+        scene.add(reflectPuckMesh);
+
+        // Continuous 3D Light Ribbon Trail + Planar Reflection Ribbon
         ribbonGeo = new THREE.BufferGeometry();
         ribbonPositions = new Float32Array(TRAIL_LEN * 2 * 3);
         ribbonColors = new Float32Array(TRAIL_LEN * 2 * 3);
@@ -2672,6 +2861,21 @@
         );
         ribbonMesh.frustumCulled = false;
         scene.add(ribbonMesh);
+
+        reflectRibbonMesh = new THREE.Mesh(
+          ribbonGeo,
+          new THREE.MeshBasicMaterial({
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.28,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        reflectRibbonMesh.position.y = -0.068;
+        reflectRibbonMesh.frustumCulled = false;
+        scene.add(reflectRibbonMesh);
 
         // Spark & Rail Flash Wave reusable geometries
         sparkGeo = new THREE.BoxGeometry(0.065, 0.065, 0.24);
@@ -2797,6 +3001,9 @@
       playerScore = 0;
       aiScore = 0;
       streak = 0;
+      overdriveCharge = 0;
+      isOverdriveShot = false;
+      camFovKick = 0;
       hitStopFrames = 0;
       goalZoomAmount = 0;
       railStrobeTimer = 0;
@@ -2829,14 +3036,15 @@
       }
 
       const goalZ = isPlayer ? -HALF_L : HALF_L;
-      const fxCol = isPlayer ? "#22d3ee" : "#f472b6";
+      const fxCol = isPlayer ? "#17BEBB" : "#EF3E36";
+      isOverdriveShot = false;
       spawnShockwave(puck.x, goalZ, fxCol, 5.2, 11);
-      spawnShockwave(0, goalZ, "#ffffff", 3.6, 14);
+      spawnShockwave(0, goalZ, "#FAD8D6", 3.6, 14);
       spawnSparks(puck.x, goalZ, fxCol, 28, 1.35, 0, isPlayer ? 1 : -1);
       spawnRailWave(0, goalZ, fxCol, 1.4);
 
       railStrobeTimer = prefersReducedMotion ? 0 : 0.72;
-      railStrobeColor = isPlayer ? 0x22d3ee : 0xf472b6;
+      railStrobeColor = isPlayer ? 0x17bebb : 0xef3e36;
       goalZoomTargetZ = isPlayer ? -3.4 : 3.4;
 
       // Holographic GOAL! flash with MPH & streak readout
@@ -2922,8 +3130,11 @@
           targetZ = Math.max(-HALF_L + STRIKER_R + 0.08, puck.z - 0.72);
           desiredMaxSpeed = cfg.lungeSpeed;
         } else if (puckSpeed < 17 || cfg.attackBias > 0.7) {
-          // Line up behind the puck to aim away from the player's current X position
-          const openGoalX = (player.x > 0 ? -0.95 : 0.95) + ai.aimSeed * cfg.aimSpread;
+          // Insane mode: feint-step lateral fake + occasional risky power shot
+          const feintOffset =
+            difficulty === "insane" ? Math.sin(clockTime * 7.5) * 0.42 : 0;
+          const powerSurge = difficulty === "insane" && puck.z > -4.6 ? 1.18 : 1.0;
+          const openGoalX = (player.x > 0 ? -0.95 : 0.95) + ai.aimSeed * cfg.aimSpread + feintOffset;
           const dxGoal = openGoalX - puck.x;
           const dzGoal = HALF_L - puck.z;
           const dLen = Math.hypot(dxGoal, dzGoal) || 1;
@@ -2931,7 +3142,7 @@
 
           targetX = puck.x - (dxGoal / dLen) * (strikeDist * 0.45) + puck.vx * 0.05;
           targetZ = Math.min(-STRIKER_R - 0.12, puck.z + 0.22);
-          desiredMaxSpeed = cfg.lungeSpeed;
+          desiredMaxSpeed = cfg.lungeSpeed * powerSurge;
         } else {
           // Fast incoming shot inside AI half: block on goal-puck line
           const predX = predictPuckXAtZ(-5.9, cfg.predictBounces);
@@ -3030,7 +3241,8 @@
       const velAlongNormal = relVx * nx + relVz * nz;
 
       if (velAlongNormal < 0) {
-        const restitution = 0.94;
+        const triggeredOverdrive = isPlayerStriker && overdriveCharge >= 100;
+        const restitution = triggeredOverdrive ? 1.24 : 0.94;
         const impulse = -(1 + restitution) * velAlongNormal;
         puck.vx += impulse * nx;
         puck.vz += impulse * nz;
@@ -3042,6 +3254,19 @@
         puck.vx -= relTangent * 0.16 * tx;
         puck.vz -= relTangent * 0.16 * tz;
         puck.spin = clamp(puck.spin - relTangent * 0.24, -4.8, 4.8);
+
+        if (isPlayerStriker) {
+          if (triggeredOverdrive) {
+            overdriveCharge = 0;
+            isOverdriveShot = true;
+            if (!prefersReducedMotion) camFovKick = 5.5;
+          } else {
+            overdriveCharge = Math.min(100, overdriveCharge + 25);
+            isOverdriveShot = false;
+          }
+        } else {
+          isOverdriveShot = false;
+        }
 
         const postSpd = Math.hypot(puck.vx, puck.vz);
         if (postSpd > MAX_PUCK_SPEED) {
@@ -3055,25 +3280,26 @@
         striker.pulse = 1.0;
         if (!isPlayerStriker) ai.aimSeed = (Math.random() - 0.5) * 2;
 
-        playSfx("hit", impactNorm);
+        playSfx("hit", triggeredOverdrive ? 1.2 : impactNorm);
         const contactX = sx + nx * STRIKER_R;
         const contactZ = sz + nz * STRIKER_R;
+        const burstCol = triggeredOverdrive ? "#EF3E36" : colorHex;
         spawnSparks(
           contactX,
           contactZ,
-          colorHex,
-          12 + Math.round(impactNorm * 18),
-          0.85 + impactNorm * 0.85,
+          burstCol,
+          (triggeredOverdrive ? 26 : 12) + Math.round(impactNorm * 16),
+          (triggeredOverdrive ? 1.25 : 0.85) + impactNorm * 0.8,
           puck.vx,
           puck.vz
         );
-        spawnShockwave(contactX, contactZ, colorHex, 1.6 + impactNorm * 1.9, 10 + impactNorm * 5);
+        spawnShockwave(contactX, contactZ, burstCol, triggeredOverdrive ? 3.8 : 1.6 + impactNorm * 1.9, 12);
 
-        // Extreme power smash (>120 MPH): 1–2 frame micro hit-stop + double shockwave + camera shake
-        if (postMph >= 120 && !prefersReducedMotion) {
-          hitStopFrames = Math.max(hitStopFrames, postMph >= 156 ? 2 : 1);
-          spawnShockwave(contactX, contactZ, "#ffffff", 2.9 + impactNorm * 1.4, 15);
-          triggerShake(0.16 + impactNorm * 0.18, 0.18);
+        // Overdrive or >120 MPH power smash: 1–2 frame hit-stop + sonic ring + camera shake
+        if ((triggeredOverdrive || postMph >= 120) && !prefersReducedMotion) {
+          hitStopFrames = Math.max(hitStopFrames, triggeredOverdrive || postMph >= 156 ? 2 : 1);
+          spawnShockwave(contactX, contactZ, "#17BEBB", 3.2 + impactNorm * 1.4, 15);
+          triggerShake((triggeredOverdrive ? 0.28 : 0.16) + impactNorm * 0.18, 0.2);
         } else if (impactNorm > 0.48) {
           triggerShake(0.12 * impactNorm, 0.11);
         }
@@ -3386,11 +3612,12 @@
         ribbonPositions[v0 + 4] = 0.042;
         ribbonPositions[v0 + 5] = pt.z + nz * w;
 
-        // Blend from hot ice-white/cyan at high MPH to deep violet-cyan tail
-        const intensity = fade * (0.32 + spdNorm * 0.68);
-        const rCol = (0.14 + spdNorm * 0.45 * (1 - progress)) * intensity;
-        const gCol = (0.85 + 0.15 * (1 - progress)) * intensity;
-        const bCol = 1.0 * intensity;
+        // Blend from Tropical Teal (#17BEBB) to Cinnabar (#EF3E36) in Overdrive
+        const intensity = fade * (0.36 + spdNorm * 0.64);
+        const od = isOverdriveShot ? 1 : 0;
+        const rCol = (0.09 * (1 - od) + 0.94 * od + spdNorm * 0.18 * (1 - progress)) * intensity;
+        const gCol = (0.75 * (1 - od) + 0.24 * od + 0.15 * (1 - progress)) * intensity;
+        const bCol = (0.73 * (1 - od) + 0.21 * od + 0.12 * (1 - progress)) * intensity;
 
         ribbonColors[v0] = rCol;
         ribbonColors[v0 + 1] = gCol;
@@ -3435,10 +3662,23 @@
         puckBlurMesh.material.opacity = 0.34 + spdNorm * 0.56;
       }
 
+      // Sync live planar reflections beneath the smoked glass rink
+      if (reflectPlayerMesh) reflectPlayerMesh.position.set(player.x, -0.024, player.z);
+      if (reflectAiMesh) reflectAiMesh.position.set(ai.x, -0.024, ai.z);
+      if (reflectPuckMesh) {
+        reflectPuckMesh.position.set(puck.x, -0.022, puck.z);
+        reflectPuckMesh.material.color.setHex(isOverdriveShot ? 0xef3e36 : 0x17bebb);
+      }
+      if (reflectRibbonMesh) reflectRibbonMesh.visible = Boolean(ribbonMesh && ribbonMesh.visible);
+
       // Sync real-time moving point lights!
       if (puckLight) {
         puckLight.position.set(puck.x, puck.y + 0.48, puck.z);
-        puckLight.intensity = 2.4 + spdNorm * 2.2;
+        puckLight.color.setHex(isOverdriveShot ? 0xef3e36 : 0x17bebb);
+        puckLight.intensity = 2.6 + spdNorm * 2.4 + (isOverdriveShot ? 1.4 : 0);
+      }
+      if (puckCoreMat) {
+        puckCoreMat.emissive.setHex(isOverdriveShot ? 0xef3e36 : 0x17bebb);
       }
       if (playerLight) {
         playerLight.position.set(player.x, 0.82, player.z);
@@ -3449,14 +3689,25 @@
         aiLight.intensity = 2.0 + ai.pulse * 1.5;
       }
 
-      // Rail neon strobe sweep & goal pocket flare
+      // Rail neon strobe sweep, animated laser goal net pulse & perimeter pylons
+      if (playerLaserNetMat && aiLaserNetMat) {
+        const netPulse = 0.34 + Math.sin(clockTime * 6.5) * 0.14;
+        playerLaserNetMat.opacity = netPulse;
+        aiLaserNetMat.opacity = netPulse;
+      }
+      if (pylonMats.length > 0) {
+        const pyPulse = 1.1 + Math.sin(clockTime * 4.2) * 0.25 + (overdriveCharge >= 100 ? 0.55 : 0);
+        pylonMats.forEach((m) => {
+          m.emissiveIntensity = pyPulse;
+        });
+      }
       if (railMatCyan && railMatMag) {
         if (railStrobeTimer > 0) {
           const strobe = 1.4 + Math.abs(Math.sin(clockTime * 28)) * 1.9;
-          railMatCyan.emissiveIntensity = railStrobeColor === 0x22d3ee ? strobe : 1.1;
-          railMatMag.emissiveIntensity = railStrobeColor === 0xf472b6 ? strobe : 1.1;
-          if (playerPocketGlowMat) playerPocketGlowMat.emissiveIntensity = railStrobeColor === 0xf472b6 ? 3.2 : 1.5;
-          if (aiPocketGlowMat) aiPocketGlowMat.emissiveIntensity = railStrobeColor === 0x22d3ee ? 3.2 : 1.5;
+          railMatCyan.emissiveIntensity = railStrobeColor === 0x17bebb ? strobe : 1.1;
+          railMatMag.emissiveIntensity = railStrobeColor === 0xef3e36 ? strobe : 1.1;
+          if (playerPocketGlowMat) playerPocketGlowMat.emissiveIntensity = railStrobeColor === 0xef3e36 ? 3.2 : 1.5;
+          if (aiPocketGlowMat) aiPocketGlowMat.emissiveIntensity = railStrobeColor === 0x17bebb ? 3.2 : 1.5;
         } else {
           railMatCyan.emissiveIntensity = 1.42;
           railMatMag.emissiveIntensity = 1.42;
@@ -3502,6 +3753,17 @@
       camLookCurrent.x += (puck.x * 0.28 * goalZoomAmount - camLookCurrent.x) * Math.min(1, dt * 8);
       camLookCurrent.z += (lookTargetZ - camLookCurrent.z) * Math.min(1, dt * 8);
       camera.lookAt(camLookCurrent.x, 0, camLookCurrent.z);
+
+      // Camera FOV kick on Overdrive smash
+      if (camFovKick > 0.01 && !prefersReducedMotion) {
+        camFovKick *= Math.pow(0.06, dt);
+        camera.fov = 45 + camFovKick;
+        camera.updateProjectionMatrix();
+      } else if (camera.fov !== 45) {
+        camFovKick = 0;
+        camera.fov = 45;
+        camera.updateProjectionMatrix();
+      }
 
       // Update continuous light ribbon trail
       updateRibbonGeometry(spdNorm);
@@ -3794,8 +4056,8 @@
         syncHud();
         updateFx(dt);
       } else if (state === "goalcelebrate") {
-        // Slow-mo puck entry glide inside the recessed goal pocket
-        const slowDt = dt * 0.22;
+        // Broadcast Goal Sequence: 0.35x slow-mo time scale & net zoom
+        const slowDt = dt * 0.35;
         puck.x = clamp(puck.x + puck.vx * slowDt, -HALF_GOAL + PUCK_R, HALF_GOAL - PUCK_R);
         puck.z = clamp(puck.z + puck.vz * slowDt, -HALF_L - 0.52, HALF_L + 0.52);
         puck.vx *= 0.92;
@@ -3845,6 +4107,7 @@
 
       if (mode === "3d") render3D(dt);
       else if (mode === "2d") render2D();
+      updateDopplerHum();
     }
 
     startBtn.addEventListener("click", startMatch);
@@ -3855,6 +4118,7 @@
       sfxBtn.textContent = sfxMuted ? "🔇 SFX: Muted" : "🔊 SFX: On";
       sfxBtn.setAttribute("aria-pressed", String(sfxMuted));
       if (sfxMuted && audioCtx && audioCtx.state === "running") {
+        updateDopplerHum();
         audioCtx.suspend().catch(() => {});
       }
     });
@@ -3885,6 +4149,7 @@
       },
       onLeave() {
         isGameInView = false;
+        updateDopplerHum();
         if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = null;
