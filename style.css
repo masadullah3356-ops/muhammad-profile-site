@@ -1334,13 +1334,14 @@ body:not([data-mood="original"]) .pxh-px {
   overflow: visible;
 }
 
-.card3d-surface {
+.card3d-surface,
+.reveal.is-visible.card3d-surface {
   --c3d-rx: 0deg;
   --c3d-ry: 0deg;
   --mx: 50%;
   --my: 50%;
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   transform-style: preserve-3d;
   transform: perspective(1100px) rotateX(var(--c3d-rx)) rotateY(var(--c3d-ry));
   transition: border-color 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out);
@@ -1561,6 +1562,10 @@ body:not([data-mood="original"]) .pxh-px {
 .reveal.is-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0);
+}
+
+.reveal.is-visible.card3d-surface {
+  transform: perspective(1100px) rotateX(var(--c3d-rx, 0deg)) rotateY(var(--c3d-ry, 0deg));
 }
 
 /* ==================== TYPOGRAPHY & BUTTONS ==================== */

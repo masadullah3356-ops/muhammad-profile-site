@@ -20,6 +20,7 @@
     ".profile-orb-card",
     ".bento-card",
     ".spotlight-card",
+    ".milestone-pill",
     ".tech-stack-stage",
     ".notes-toolbar",
     ".note-card",
@@ -30,6 +31,7 @@
     ".gallery-card",
     ".calendar-panel",
     ".milestones-panel",
+    ".milestone-item",
     ".contact-form",
     ".contact-info",
   ];
@@ -173,6 +175,8 @@
       } else if (el.matches(".milestones-panel")) {
         el.querySelectorAll(".panel-header-row").forEach((c) => c.classList.add("card3d-z40"));
         el.querySelectorAll(".milestone-list").forEach((c) => c.classList.add("card3d-z24"));
+      } else if (el.matches(".milestone-pill, .milestone-item")) {
+        el.querySelectorAll("strong, .milestone-date").forEach((c) => c.classList.add("card3d-z24"));
       }
     }
 
@@ -253,12 +257,18 @@
 
     scanAll();
 
-    // Re-attach automatically when Sports News filter rebuilds cards
+    // Re-attach automatically when Sports News or Saved Milestones rebuild cards
     const sportsGrid = document.getElementById("sports-grid");
     if (sportsGrid && "MutationObserver" in window) {
       new MutationObserver(() => {
         sportsGrid.querySelectorAll(".sports-card").forEach(attachCard);
       }).observe(sportsGrid, { childList: true });
+    }
+    const milestoneList = document.getElementById("milestone-list");
+    if (milestoneList && "MutationObserver" in window) {
+      new MutationObserver(() => {
+        milestoneList.querySelectorAll(".milestone-item").forEach(attachCard);
+      }).observe(milestoneList, { childList: true });
     }
 
     const onEnvChange = () => {
