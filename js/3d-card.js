@@ -12,6 +12,8 @@
   const STIFFNESS = 150;
   const DAMPING = 15;
   const MAX_TILT_DEG = 10.5;
+  const WIDE_MAX_RX_DEG = 4.0;
+  const WIDE_MAX_RY_DEG = 3.0;
 
   const CARD_SELECTORS = [
     ".hero",
@@ -126,42 +128,51 @@
     }
 
     function markDepthLayers(el) {
-      // Tag existing children with depth classes — NEVER inject buttons or arrows
+      // Tag existing children with depth classes (24px-40px) — NEVER inject buttons or arrows
       if (el.matches(".hero")) {
-        el.querySelectorAll(".hero-content").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll(".hero-content").forEach((c) => c.classList.add("card3d-z24"));
       } else if (el.matches(".profile-orb-card")) {
-        el.querySelectorAll(".orb-center").forEach((c) => c.classList.add("card3d-z50"));
+        el.querySelectorAll(".orb-center").forEach((c) => c.classList.add("card3d-z40"));
       } else if (el.matches(".bento-card")) {
-        el.querySelectorAll(".card-icon, h3").forEach((c) => c.classList.add("card3d-z50"));
-        el.querySelectorAll("p, .card-link").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll(".card-icon, h3").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll("p, .card-link").forEach((c) => c.classList.add("card3d-z24"));
       } else if (el.matches(".spotlight-card")) {
-        el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z50"));
-        el.querySelectorAll("p, .spotlight-pills").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z32"));
+        el.querySelectorAll("p, .spotlight-pills").forEach((c) => c.classList.add("card3d-z24"));
+      } else if (el.matches(".tech-stack-stage")) {
+        el.querySelectorAll(".tech-stack-heading").forEach((c) => c.classList.add("card3d-z32"));
+        el.querySelectorAll(".tech-chip").forEach((c) => c.classList.add("card3d-z24"));
+      } else if (el.matches(".notes-toolbar")) {
+        el.querySelectorAll(".notes-search-wrap").forEach((c) => c.classList.add("card3d-z24"));
       } else if (el.matches(".notice-banner")) {
-        el.querySelectorAll("strong, p").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll("strong, p").forEach((c) => c.classList.add("card3d-z24"));
       } else if (el.matches(".note-card")) {
-        el.querySelectorAll(".note-card-top, h3").forEach((c) => c.classList.add("card3d-z50"));
-        el.querySelectorAll("p").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll(".note-card-top, h3").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll("p").forEach((c) => c.classList.add("card3d-z24"));
       } else if (el.matches(".gallery-card")) {
-        el.querySelectorAll(".media-frame").forEach((c) => c.classList.add("card3d-z40"));
-        el.querySelectorAll("figcaption").forEach((c) => c.classList.add("card3d-z50"));
+        el.querySelectorAll(".media-frame").forEach((c) => c.classList.add("card3d-z24"));
+        el.querySelectorAll("figcaption").forEach((c) => c.classList.add("card3d-z40"));
       } else if (el.matches(".sports-card")) {
-        el.querySelectorAll(".sports-meta, h3").forEach((c) => c.classList.add("card3d-z50"));
-        el.querySelectorAll("p, .sports-link").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll(".sports-meta, h3").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll("p, .sports-link").forEach((c) => c.classList.add("card3d-z24"));
       } else if (el.matches(".weather-hero-card")) {
-        el.querySelectorAll(".weather-main-row").forEach((c) => c.classList.add("card3d-z50"));
+        el.querySelectorAll(".weather-main-row").forEach((c) => c.classList.add("card3d-z40"));
         el.querySelectorAll(".weather-metrics, .weather-status-note").forEach((c) =>
-          c.classList.add("card3d-z40")
+          c.classList.add("card3d-z24")
         );
       } else if (el.matches(".mood-preview-card")) {
         // Keep #mood-tab-bar flat (translateZ(0)) so LiquidGlassTabBar slot metrics stay razor-exact
-        el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z24"));
+      } else if (el.matches(".calendar-panel")) {
+        el.querySelectorAll(".calendar-header").forEach((c) => c.classList.add("card3d-z24"));
+      } else if (el.matches(".contact-form")) {
+        el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z32"));
       } else if (el.matches(".contact-info")) {
-        el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z50"));
-        el.querySelectorAll(".info-list").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll(".info-list").forEach((c) => c.classList.add("card3d-z24"));
       } else if (el.matches(".milestones-panel")) {
-        el.querySelectorAll(".panel-header-row").forEach((c) => c.classList.add("card3d-z50"));
-        el.querySelectorAll(".milestone-list").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll(".panel-header-row").forEach((c) => c.classList.add("card3d-z40"));
+        el.querySelectorAll(".milestone-list").forEach((c) => c.classList.add("card3d-z24"));
       }
     }
 
@@ -200,10 +211,12 @@
           const px = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
           const py = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
 
-          // Exact mapping: rotateX (+maxTilt to -maxTilt), rotateY (-maxTilt to +maxTilt)
-          const maxTilt = r.width > 680 ? 5.2 : MAX_TILT_DEG;
-          st.targetRx = (0.5 - py) * (maxTilt * 2);
-          st.targetRy = (px - 0.5) * (maxTilt * 2);
+          // Aspect-aware tilt: wide banners (width > height * 2.2) cap at +-4deg X / +-3deg Y
+          const isWide = r.width > r.height * 2.2;
+          const maxRx = isWide ? WIDE_MAX_RX_DEG : MAX_TILT_DEG;
+          const maxRy = isWide ? WIDE_MAX_RY_DEG : MAX_TILT_DEG;
+          st.targetRx = (0.5 - py) * (maxRx * 2);
+          st.targetRy = (px - 0.5) * (maxRy * 2);
 
           el.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
           el.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);

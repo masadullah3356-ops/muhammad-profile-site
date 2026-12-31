@@ -1330,7 +1330,8 @@ body:not([data-mood="original"]) .pxh-px {
 
 /* ==================== BUTTON-FREE 3D CARD TILT & DEPTH (js/3d-card.js) ==================== */
 .card3d-perspective {
-  perspective: 1000px;
+  perspective: 1100px;
+  overflow: visible;
 }
 
 .card3d-surface {
@@ -1339,8 +1340,9 @@ body:not([data-mood="original"]) .pxh-px {
   --mx: 50%;
   --my: 50%;
   position: relative;
+  overflow: hidden;
   transform-style: preserve-3d;
-  transform: perspective(1000px) rotateX(var(--c3d-rx)) rotateY(var(--c3d-ry));
+  transform: perspective(1100px) rotateX(var(--c3d-rx)) rotateY(var(--c3d-ry));
   transition: border-color 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out);
   will-change: transform;
 }
@@ -1352,7 +1354,7 @@ body:not([data-mood="original"]) .pxh-px {
   border-radius: inherit;
   background:
     linear-gradient(180deg, rgba(6, 4, 14, 0.04) 0%, rgba(6, 4, 14, 0.16) 100%),
-    radial-gradient(280px circle at var(--mx) var(--my), rgba(23, 190, 187, 0.14), rgba(239, 62, 54, 0.07) 46%, transparent 74%);
+    radial-gradient(280px circle at var(--mx) var(--my), rgba(23, 190, 187, 0.16), rgba(239, 62, 54, 0.09) 46%, transparent 74%);
   opacity: 0;
   transition: opacity 0.24s ease;
   pointer-events: none;
@@ -1361,12 +1363,26 @@ body:not([data-mood="original"]) .pxh-px {
 
 @media (hover: hover) and (pointer: fine) {
   .card3d-surface.is-tilting {
-    border-color: var(--glass-border-hover);
-    box-shadow: 0 26px 56px rgba(6, 4, 12, 0.58), 0 0 24px var(--lg-active-glow);
+    z-index: 6;
+    border-color: rgba(23, 190, 187, 0.56);
+    box-shadow:
+      0 26px 56px rgba(6, 4, 12, 0.58),
+      0 0 22px rgba(23, 190, 187, 0.22),
+      inset 0 0 0 1px rgba(239, 62, 54, 0.22);
   }
 
   .card3d-surface.is-tilting::after {
     opacity: 1;
+  }
+
+  .card3d-z24 {
+    transform: translateZ(24px);
+    transform-style: preserve-3d;
+  }
+
+  .card3d-z32 {
+    transform: translateZ(32px);
+    transform-style: preserve-3d;
   }
 
   .card3d-z40 {
@@ -1375,7 +1391,7 @@ body:not([data-mood="original"]) .pxh-px {
   }
 
   .card3d-z50 {
-    transform: translateZ(50px);
+    transform: translateZ(40px);
     transform-style: preserve-3d;
   }
 }
@@ -1385,6 +1401,8 @@ body:not([data-mood="original"]) .pxh-px {
     transform: none !important;
   }
 
+  .card3d-z24,
+  .card3d-z32,
   .card3d-z40,
   .card3d-z50 {
     transform: none !important;
@@ -1997,7 +2015,7 @@ p {
 }
 
 .bento-card:hover {
-  transform: perspective(1000px) rotateX(var(--c3d-rx, 0deg)) rotateY(var(--c3d-ry, 0deg)) translateY(-4px);
+  transform: perspective(1100px) rotateX(var(--c3d-rx, 0deg)) rotateY(var(--c3d-ry, 0deg)) translateY(-4px);
   border-color: var(--glass-border-hover);
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--glass-border-hover);
 }
@@ -3806,6 +3824,8 @@ p {
   .eyebrow,
   .bento-card .card-icon,
   .card3d-surface,
+  .card3d-z24,
+  .card3d-z32,
   .card3d-z40,
   .card3d-z50 {
     transform: none !important;
