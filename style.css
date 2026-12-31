@@ -1155,16 +1155,7 @@ html[data-theme="original"] .wave-bg-container {
   perspective: 500px;
 }
 
-.pixel-headline-wrap {
-  position: relative;
-  display: block;
-  --pxh-size: clamp(5.2px, 1.05vw + 1.4px, 14.5px);
-  width: calc(var(--pxh-cols, 54.8) * var(--pxh-size));
-  max-width: min(92vw, 820px);
-  margin: 12px auto 16px;
-  pointer-events: auto;
-}
-
+.sr-only,
 .pxh-sr {
   position: absolute;
   width: 1px;
@@ -1177,32 +1168,26 @@ html[data-theme="original"] .wave-bg-container {
   border: 0;
 }
 
-.pxh-svg {
+.tech-text-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 920px;
+  height: clamp(140px, 20vw, 230px);
+  margin: 0 auto;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.tech-text-canvas {
   display: block;
   width: 100%;
-  height: auto;
-  overflow: visible;
-  cursor: crosshair;
-  pointer-events: all;
+  height: 100%;
+  cursor: grab;
   touch-action: pan-y;
 }
 
-.pxh-px {
-  fill: #FAD8D6;
-  fill-opacity: 0.92;
-  transition: filter 0.22s ease;
-}
-
-body:not([data-mood="original"]) .pxh-px {
-  fill: #f3f1ff;
-}
-
-.pxh-px.is-lit {
-  filter: drop-shadow(0 0 3px rgba(23, 190, 187, 0.48));
-}
-
-.pxh-px.is-brushed {
-  filter: drop-shadow(0 0 6px rgba(239, 62, 54, 0.72));
+.tech-text-canvas:active {
+  cursor: grabbing;
 }
 
 .s31-bracket-heading {
