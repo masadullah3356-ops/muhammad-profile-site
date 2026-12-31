@@ -874,8 +874,7 @@ html[data-theme="original"] .wave-bg-container {
 }
 
 /* Clipped & Optically Magnified Inner Labels Layer (synced to clamped lens box) */
-.filter-pills.lgtb-track,
-.mood-tab-bar.lgtb-track {
+.filter-pills.lgtb-track {
   width: max-content;
   min-width: fit-content;
 }
@@ -3170,13 +3169,27 @@ p {
 .mood-tab-scroll {
   width: 100%;
   min-width: 0;
-  margin-top: 6px;
+  margin: -14px 0;
+  padding: 14px 0;
+  margin-top: 2px;
+}
+
+.mood-tab-bar.lgtb-track {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.mood-tab-bar .lgtb-base-tabs {
+  grid-template-columns: repeat(var(--lgtb-cols, 5), minmax(0, 1fr));
 }
 
 .mood-tab-bar .lgtb-tab,
 .mood-tab-bar .lgtb-mag-label {
-  padding: 0 10px;
-  font-size: 0.79rem;
+  padding: 0 6px;
+  gap: 4px;
+  font-size: 0.76rem;
 }
 
 .mood-tab-caption {
@@ -3784,6 +3797,16 @@ p {
     border-left-width: 0;
     background: var(--accent);
     border-radius: 99px;
+  }
+
+  .mood-tab-bar.lgtb-track {
+    width: max-content;
+    min-width: 100%;
+    max-width: none;
+  }
+
+  .mood-tab-bar .lgtb-base-tabs {
+    grid-template-columns: repeat(var(--lgtb-cols, 5), minmax(max-content, 1fr));
   }
 
   .mood-tab-bar .lgtb-tab,
