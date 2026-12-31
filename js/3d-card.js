@@ -29,14 +29,13 @@
     ".notice-banner",
     ".sports-card",
     ".gallery-card",
-    ".calendar-panel",
     ".milestones-panel",
     ".milestone-item",
     ".contact-form",
     ".contact-info",
   ];
 
-  const SKIP_SELECTOR = ".hockey-shell, #hockey-viewport, #hockey-canvas, #hockey-canvas-2d";
+  const SKIP_SELECTOR = ".hockey-shell, #hockey-viewport, #hockey-canvas, #hockey-canvas-2d, .calendar-panel";
 
   let initialized = false;
 
@@ -165,8 +164,6 @@
       } else if (el.matches(".mood-preview-card")) {
         // Keep #mood-tab-bar flat (translateZ(0)) so LiquidGlassTabBar slot metrics stay razor-exact
         el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z24"));
-      } else if (el.matches(".calendar-panel")) {
-        el.querySelectorAll(".calendar-header").forEach((c) => c.classList.add("card3d-z24"));
       } else if (el.matches(".contact-form")) {
         el.querySelectorAll("h3").forEach((c) => c.classList.add("card3d-z32"));
       } else if (el.matches(".contact-info")) {
