@@ -693,6 +693,8 @@ html[data-theme="original"] .wave-bg-container {
 
 /* ==================== UNIFIED LIQUID GLASS TAB BAR (.lgtb-track) ==================== */
 .lgtb-scroll-frame {
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -872,7 +874,9 @@ html[data-theme="original"] .wave-bg-container {
 }
 
 /* Clipped & Optically Magnified Inner Labels Layer (synced to clamped lens box) */
-.filter-pills.lgtb-track {
+.filter-pills.lgtb-track,
+.mood-tab-bar.lgtb-track {
+  width: max-content;
   min-width: fit-content;
 }
 
@@ -3089,6 +3093,7 @@ p {
 
 .weather-hero-card,
 .mood-preview-card {
+  min-width: 0;
   padding: 26px;
 }
 
@@ -3163,11 +3168,14 @@ p {
 }
 
 .mood-tab-scroll {
+  width: 100%;
+  min-width: 0;
   margin-top: 6px;
 }
 
-.mood-tab-bar .lgtb-tab {
-  padding: 7px 11px;
+.mood-tab-bar .lgtb-tab,
+.mood-tab-bar .lgtb-mag-label {
+  padding: 0 10px;
   font-size: 0.79rem;
 }
 
@@ -3778,8 +3786,9 @@ p {
     border-radius: 99px;
   }
 
-  .mood-tab-bar .lgtb-tab {
-    padding: 6px 9px;
+  .mood-tab-bar .lgtb-tab,
+  .mood-tab-bar .lgtb-mag-label {
+    padding: 0 9px;
     font-size: 0.74rem;
   }
 
